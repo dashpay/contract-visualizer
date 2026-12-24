@@ -3,6 +3,8 @@
 // (refersTo, protocol version 14) and the remaining edges inferred by
 // relationships.ts.
 
+import type { CodePredicate, ContractCode } from './code';
+
 /** One target a reference may point at (a leaf of a refersTo declaration). */
 export interface RefTarget {
   type:
@@ -137,6 +139,8 @@ export interface Entity {
   /** propertyConstraints: rule name -> condition. */
   propertyConstraints: Record<string, unknown>;
   description?: string;
+  /** What the contract's code does with this type, when anything (contracts with code only). */
+  code?: { creates: boolean; guards: CodePredicate[] };
   /** The document type schema as written. */
   schema: Record<string, unknown>;
 }
@@ -197,4 +201,8 @@ export interface ContractModel {
   /** Platform objects and other contracts' document types that references point at. */
   externals: ExternalNode[];
   relationships: Relationship[];
+  /** The contract's code, when it has any (protocol version 17). */
+  code?: ContractCode;
+  /** What could not be read of the source, so what the diagram lacks. */
+  notice?: string;
 }

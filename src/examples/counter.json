@@ -1,0 +1,146 @@
+{
+  "contract": {
+    "documentSchemas": {
+      "count": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "u32",
+            "position": 0
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "value"
+        ],
+        "creationRestrictionMode": 2
+      }
+    },
+    "$formatVersion": "1"
+  },
+  "manifest": {
+    "$formatVersion": "0",
+    "abiVersion": 1,
+    "modules": [
+      {
+        "name": "counter",
+        "codeHash": "ptlFMGkNH7N1OnI4D4XmSUBMa1q/qrH/ecgUqS73U/E=",
+        "exports": [],
+        "dependencies": []
+      }
+    ],
+    "methods": [
+      {
+        "name": "count.add",
+        "module": "counter",
+        "export": "count.add",
+        "callers": {
+          "identities": true,
+          "contracts": true,
+          "jobs": true
+        },
+        "deposits": {
+          "credits": false,
+          "tokens": "none",
+          "bucket": "main"
+        },
+        "whileFrozen": false
+      },
+      {
+        "name": "count.get",
+        "module": "counter",
+        "export": "count.get",
+        "callers": {
+          "identities": true,
+          "contracts": true,
+          "jobs": true
+        },
+        "deposits": {
+          "credits": false,
+          "tokens": "none",
+          "bucket": "main"
+        },
+        "whileFrozen": false
+      }
+    ],
+    "predicates": [],
+    "capabilities": [
+      "readDocuments",
+      "writeDocuments"
+    ],
+    "policy": {
+      "update": "owner",
+      "noticeMs": 0,
+      "receipts": "keep",
+      "deposits": {
+        "credits": false,
+        "tokens": "none",
+        "bucket": "main"
+      }
+    }
+  },
+  "interface": {
+    "name": "counter",
+    "methods": [
+      {
+        "name": "count.add",
+        "method": {
+          "callers": {
+            "identities": true,
+            "contracts": true,
+            "jobs": true
+          },
+          "deposits": {
+            "credits": false,
+            "tokens": "none",
+            "bucket": "main"
+          },
+          "whileFrozen": false
+        },
+        "arguments": [],
+        "returns": {
+          "integer": {
+            "signed": false,
+            "bits": 32
+          }
+        },
+        "readOnly": false
+      },
+      {
+        "name": "count.get",
+        "method": {
+          "callers": {
+            "identities": true,
+            "contracts": true,
+            "jobs": true
+          },
+          "deposits": {
+            "credits": false,
+            "tokens": "none",
+            "bucket": "main"
+          },
+          "whileFrozen": false
+        },
+        "arguments": [],
+        "returns": {
+          "integer": {
+            "signed": false,
+            "bits": 32
+          }
+        },
+        "readOnly": true
+      }
+    ]
+  },
+  "build": {
+    "protocolVersion": 17,
+    "manifestHash": "KHeH3WEkAoK/fDKhvdo8x2LVLGdpS5hwdExfj0kwGPQ=",
+    "modules": {
+      "counter": {
+        "hash": "ptlFMGkNH7N1OnI4D4XmSUBMa1q/qrH/ecgUqS73U/E=",
+        "bytes": 70720,
+        "operators": 27954
+      }
+    }
+  }
+}

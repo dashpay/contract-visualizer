@@ -12,10 +12,11 @@ const build = (c: unknown) => withRelationships(modelFromPastedJson(c));
 describe('declared references agree with the platform parser', () => {
   // sdk-references.json is DataContract.documentReferences from
   // @dashevo/evo-sdk 5.0.0-beta.1 (full validation, protocol version 14) for
-  // each bundled example: [{ path, type }] per document type.
+  // each bundled example: [{ path, type }] per document type. It cannot parse
+  // the contracts with code, which need protocol version 17.
   const expected = sdkReferences as Record<string, Record<string, Array<{ path: string; type: string }>>>;
 
-  for (const ex of EXAMPLES) {
+  for (const ex of EXAMPLES.filter((e) => e.group !== 'Contracts with code')) {
     it(`finds the same references as the SDK in ${ex.key}`, () => {
       const model = modelFromPastedJson(ex.contract);
       const ours: Record<string, Array<{ path: string; type: string }>> = {};

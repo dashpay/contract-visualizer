@@ -20,6 +20,8 @@ const PROTOCOL_VERSION = 14;
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const examplesDir = join(root, 'src/examples');
 const fixturesDir = join(root, 'src/model/fixtures');
+const readExample = (file) => JSON.parse(readFileSync(join(examplesDir, file), 'utf8'));
+
 /** The document types whose layout and cost the unit tests read, as `<example>:<type>`. */
 const DRIVE_FIXTURES = ['marketplace:listing', 'yappr-likes:tip', 'dpns:domain'];
 
@@ -29,8 +31,16 @@ const references = {};
 let failed = false;
 for (const file of readdirSync(examplesDir).filter((f) => f.endsWith('.json')).sort()) {
   const key = file.replace(/\.json$/, '');
+  const json = readExample(file);
+  // A contract with code needs protocol version 17, and its integer types (u32,
+  // i64) version 16. No published SDK parses them yet. `cargo dash-contract build` checked it when it
+  // wrote the package.
+  if (json.manifest) {
+    console.log(`skip  ${key}: a contract with code, built for protocol version ${json.build.protocolVersion}`);
+    continue;
+  }
   try {
-    const contract = DataContract.fromJSON(JSON.parse(readFileSync(join(examplesDir, file), 'utf8')), true, PROTOCOL_VERSION);
+    const contract = DataContract.fromJSON(json, true, PROTOCOL_VERSION);
     const refs = {};
     for (const [type, list] of contract.documentReferences) refs[type] = list.map((r) => ({ path: r.path, type: r.type }));
     references[key] = refs;
@@ -50,7 +60,7 @@ const layouts = {};
 const costs = {};
 for (const key of DRIVE_FIXTURES) {
   const [example, type] = key.split(':');
-  const contract = DataContract.fromJSON(JSON.parse(readFileSync(join(examplesDir, `${example}.json`), 'utf8')), false, platformVersion);
+  const contract = DataContract.fromJSON(readExample(`${example}.json`), false, platformVersion);
   layouts[key] = documentTypeLayout(contract, type, platformVersion);
   costs[key] = documentCreateCost(contract, type, {}, platformVersion);
 }

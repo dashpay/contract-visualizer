@@ -9,7 +9,7 @@ import { renderCondition } from '../model/constraints';
 import type { Entity, Field, Index } from '../model/types';
 import type { ChangeKind } from '../model/diff';
 
-const MARK: Record<ChangeKind, string> = { added: '+', removed: '−', changed: '~' };
+export const MARK: Record<ChangeKind, string> = { added: '+', removed: '−', changed: '~' };
 
 /** Row class and gutter mark for a part's compare status. */
 function statusProps(status: ChangeKind | undefined, refused: boolean) {
@@ -27,7 +27,7 @@ function RefusedMark({ show }: { show: boolean }) {
   ) : null;
 }
 
-function Chips({ chips, className = '' }: { chips: Chip[]; className?: string }) {
+export function Chips({ chips, className = '' }: { chips: Chip[]; className?: string }) {
   if (!chips.length) return null;
   return (
     <span className={`cv-chips ${className}`}>

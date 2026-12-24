@@ -15,6 +15,9 @@ interface Props {
   onExit: () => void;
 }
 
+/** The group of the code's changes; no document type name has a space. */
+const CODE_GROUP = 'contract code';
+
 const MARK = { added: '+', removed: '−', changed: '~' } as const;
 
 export function formatValue(v: unknown): string {
@@ -82,6 +85,7 @@ export function ChangeBody({ change }: { change: Change }) {
           ))}
         </div>
       )}
+      {change.note && <div className="cv-refusal cv-refusal-check">{change.note}</div>}
       {change.refusals.map((r, i) => (
         <RefusalLine key={i} r={r} />
       ))}
@@ -98,11 +102,11 @@ export function ChangesPanel({ diff, baseLabel, headLabel, pr, onlyChanged, onOn
     const shown = diff.changes.filter((c) => !refusedOnly || c.refusals.some((r) => r.severity === 'refused'));
     const byGroup = new Map<string, Change[]>();
     for (const c of shown) {
-      const g = c.entity ?? 'contract';
+      const g = c.scope === 'code' ? CODE_GROUP : (c.entity ?? 'contract');
       if (!byGroup.has(g)) byGroup.set(g, []);
       byGroup.get(g)!.push(c);
     }
-    const order = ['contract', ...diff.merged.entities.map((e) => e.name)];
+    const order = ['contract', CODE_GROUP, ...diff.merged.entities.map((e) => e.name)];
     return [...byGroup.entries()].sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0]));
   }, [diff, refusedOnly]);
 
@@ -136,12 +140,19 @@ export function ChangesPanel({ diff, baseLabel, headLabel, pr, onlyChanged, onOn
           </div>
           <p className={`cv-changes-verdict ${summary.refused ? 'bad' : 'good'}`}>
             {summary.changes === 0
-              ? 'The two versions are the same.'
+              ? diff.uncompared.length
+                ? 'No difference in what could be compared.'
+                : 'The two versions are the same.'
               : summary.refused
                 ? `As an update of the base, the platform would refuse ${summary.refused === 1 ? 'one change' : `${summary.refused} changes`}. A fresh registration is not bound by these rules.`
-                : 'No change breaks an update rule.'}
+                : `No change${diff.uncompared.length ? ' that could be compared' : ''} breaks an update rule.`}
             {summary.checks > 0 && ` ${summary.checks} to check by hand.`}
           </p>
+          {[diff.base.notice && `Base: ${diff.base.notice}`, diff.head.notice && `Head: ${diff.head.notice}`, ...diff.uncompared].filter(Boolean).map((notice) => (
+            <p key={notice} className="cv-notice" role="status">
+              {notice}
+            </p>
+          ))}
           <div className="cv-changes-filters">
             <label>
               <input type="checkbox" checked={refusedOnly} onChange={(e) => setRefusedOnly(e.target.checked)} /> refused only

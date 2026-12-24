@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { key2, type Change, type ContractDiff } from '../model/diff';
 import { ChangeBody } from './ChangesPanel';
+import { CodeInspector } from './CodeInspector';
 import { CostLine } from './CostLine';
 import { JsonView } from './JsonView';
 import type { Selection } from '../flow/selection';
@@ -108,7 +109,7 @@ function Constraints({ c }: { c: Record<string, unknown> | undefined }) {
   );
 }
 
-function ChipList({ chips }: { chips: Chip[] }) {
+export function ChipList({ chips }: { chips: Chip[] }) {
   if (!chips.length) return null;
   return (
     <ul className="cv-explain">
@@ -194,7 +195,7 @@ function RecordView({ entity, moderation, fields, referrers }: { entity: Entity;
   );
 }
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
+export function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <>
       <div className="cv-inspector-sub">{title}</div>
@@ -551,6 +552,8 @@ export function InspectorPanel({
       {selection.kind === 'record' && (
         <RecordView entity={selection.entity} moderation={selection.moderation} fields={selection.fields} referrers={selection.referrers} />
       )}
+
+      {model.code && <CodeInspector selection={selection} code={model.code} />}
 
       {selection.kind === 'external' && (
         <>

@@ -6,11 +6,23 @@ import type { ViewKind } from '../config';
 import { documentTypeChips, refKind, type RefKind } from '../model/describe';
 import type { ContractModel, Entity, ExternalNode, Relationship } from '../model/types';
 import type { ChangeKind, ContractDiff } from '../model/diff';
+import { moduleSizeText, policyRows, type CodeModule, type CodePredicate, type ContractCode } from '../model/code';
+import { functionKey, guardKey, methodKey, moduleKey, predicateStatus } from '../model/codeDiff';
+import type { Selection } from './selection';
 import { moderatedReferrers, moderationBandLines, moderationOverview, removalRecordFields, type RecordField, type TypeModeration } from '../model/moderation';
 
 export const NODE_WIDTH = 300;
 export const EXTERNAL_WIDTH = 190;
 export const RECORD_WIDTH = 270;
+export const MODULE_WIDTH = 360;
+export const CODE_WIDTH = 290;
+/** Node id of the contract's code as a whole. */
+export const CODE_NODE = 'code:';
+export const moduleNodeId = (name: string) => `module:${name}`;
+/** Source handle on a module that the edge to the type a predicate judges leaves from. */
+export const predicateHandle = (p: CodePredicate) => `out:${predicateId(p)}`;
+/** No two predicates judge the same action, so the first one tells the rows apart. */
+export const predicateId = (p: CodePredicate) => guardKey(p.documentType, p.actions[0]);
 /** Node id of a type's removal record. */
 export const recordNodeId = (type: string) => `record:${type}`;
 /** Source handle on a moderated type that the edge to its removal record leaves from. */
@@ -31,9 +43,11 @@ export interface Filters {
   onlyChanged: boolean;
   /** The removal record nodes of types whose moderators' deletions keep one. */
   records: boolean;
+  /** The modules of the contract's code. */
+  code: boolean;
 }
 
-export const DEFAULT_FILTERS: Filters = { declared: true, inferred: true, platform: true, onlyChanged: false, records: true };
+export const DEFAULT_FILTERS: Filters = { declared: true, inferred: true, platform: true, onlyChanged: false, records: true, code: true };
 
 /** Compare mode: the status of one document type and its parts. */
 export interface EntityDiff {
@@ -85,7 +99,16 @@ export function estimateNodeHeight(entity: Entity, moderation?: TypeModeration):
   );
 }
 
-export interface EntityNodeData extends Record<string, unknown> {
+/**
+ * What every node carries: its estimated height, for the layout before the
+ * first paint. Not React Flow's `height` or `initialHeight`: it would size the
+ * node by them, and then measure the estimate.
+ */
+export interface NodeData extends Record<string, unknown> {
+  estimatedHeight: number;
+}
+
+export interface EntityNodeData extends NodeData {
   entity: Entity;
   view: ViewKind;
   /** Field paths an edge leaves from (each gets a source handle). */
@@ -102,7 +125,7 @@ export interface EntityNodeData extends Record<string, unknown> {
   recordShown?: boolean;
 }
 
-export interface RecordNodeData extends Record<string, unknown> {
+export interface RecordNodeData extends NodeData {
   entity: Entity;
   moderation: TypeModeration;
   fields: RecordField[];
@@ -110,13 +133,24 @@ export interface RecordNodeData extends Record<string, unknown> {
   referrers: string[];
 }
 
-export interface ExternalNodeData extends Record<string, unknown> {
+export interface ExternalNodeData extends NodeData {
   node: ExternalNode;
   incoming: number;
   status?: ChangeKind;
 }
 
-export type DiagramNode = Node<EntityNodeData> | Node<ExternalNodeData> | Node<RecordNodeData>;
+export interface ModuleNodeData extends NodeData {
+  module: CodeModule;
+  /** Compare mode only: the status of each part of the code. */
+  diff?: Record<string, ChangeKind>;
+}
+
+export interface CodeNodeData extends NodeData {
+  code: ContractCode;
+  diff?: Record<string, ChangeKind>;
+}
+
+export type DiagramNode = Node<ModuleNodeData> | Node<CodeNodeData> | Node<EntityNodeData> | Node<ExternalNodeData> | Node<RecordNodeData>;
 
 const localEntity = (model: ContractModel, id: string) => model.entities.some((e) => e.name === id);
 
@@ -237,7 +271,114 @@ export function toEdges(
   filters: Filters,
   diff?: ContractDiff,
 ): Edge[] {
-  return [...relationshipEdges(model, view, hidden, filters, diff), ...recordEdges(model, filters, diff)];
+  return [
+    ...codeEdges(model, filters, diff),
+    ...relationshipEdges(model, view, hidden, filters, diff),
+    ...recordEdges(model, filters, diff),
+  ];
+}
+
+/** Every part of a module that can have changed. */
+export const partKeys = (m: CodeModule) => [moduleKey(m.name), ...m.methods.map((x) => methodKey(x.name)), ...m.functions.map(functionKey), ...m.predicates.flatMap((p) => p.actions.map((a) => guardKey(p.documentType, a)))];
+
+/** The modules drawn: all, or in compare mode with onlyChanged those with a change. */
+function shownModules(model: ContractModel, filters: Filters, diff?: ContractDiff): CodeModule[] {
+  if (!model.code || !filters.code) return [];
+  if (!diff || !filters.onlyChanged) return model.code.modules;
+  return model.code.modules.filter((m) => partKeys(m).some((key) => diff.status.code[key]));
+}
+
+const showsCodeNode = (model: ContractModel, filters: Filters, diff?: ContractDiff): boolean =>
+  !!model.code && filters.code && (!diff || !filters.onlyChanged || !!diff.status.code.code || shownModules(model, filters, diff).length > 0);
+
+/** What the code is made of, which types only it creates, which modules call which, and what its predicates judge. */
+function codeEdges(model: ContractModel, filters: Filters, diff?: ContractDiff): Edge[] {
+  if (!model.code || !showsCodeNode(model, filters, diff)) return [];
+  const modules = shownModules(model, filters, diff);
+  const drawn = new Set(modules.map((m) => m.name));
+  const types = shownEntities(model, filters, diff);
+  const edge = (
+    e: Pick<Edge, 'id' | 'source' | 'target' | 'sourceHandle'> & { label?: string; status?: ChangeKind; selection: Selection; quiet?: boolean },
+  ): Edge => {
+    const { status, selection, quiet, label, ...ends } = e;
+    const stroke = status ? STATUS_STROKE[status] : quiet ? 'var(--cv-edge-weak)' : 'var(--code)';
+    return {
+      ...ends,
+      targetHandle: 'in',
+      type: 'smoothstep',
+      label,
+      labelShowBg: true,
+      labelStyle: { fill: stroke },
+      markerEnd: quiet ? undefined : { type: MarkerType.ArrowClosed, width: 16, height: 16, color: stroke },
+      style: { stroke, strokeWidth: quiet ? 1.2 : 1.7, strokeDasharray: status === 'removed' ? '6 4' : undefined, opacity: diff && !status ? 0.55 : undefined },
+      data: { selection },
+    };
+  };
+  // A module another one calls hangs off its caller, so only the outermost ones hang off the contract.
+  const called = new Set(modules.flatMap((m) => m.dependencies));
+  const out: Edge[] = [];
+  for (const m of modules) {
+    const status = diff?.status.code[moduleKey(m.name)];
+    const whole = status === 'changed' ? undefined : status;
+    if (!called.has(m.name)) out.push(edge({ id: `code:module:${m.name}`, source: CODE_NODE, target: moduleNodeId(m.name), sourceHandle: 'out', selection: { kind: 'module', module: m }, quiet: true, status: whole }));
+    for (const d of m.dependencies) {
+      if (drawn.has(d)) out.push(edge({ id: `code:calls:${m.name}->${d}`, source: moduleNodeId(m.name), target: moduleNodeId(d), sourceHandle: 'out', label: 'calls', selection: { kind: 'module', module: m }, status: whole }));
+    }
+    for (const p of m.predicates) {
+      if (!types.has(p.documentType)) continue;
+      out.push(
+        edge({
+          id: `code:${predicateId(p)}`,
+          source: moduleNodeId(m.name),
+          target: p.documentType,
+          sourceHandle: predicateHandle(p),
+          label: `judges ${p.actions.join(', ')}`,
+          selection: { kind: 'predicate', predicate: p },
+          status: predicateStatus(p, diff?.status.code),
+        }),
+      );
+    }
+  }
+  for (const e of model.entities) {
+    if (e.code?.creates && types.has(e.name)) {
+      out.push(edge({ id: `code:creates:${e.name}`, source: CODE_NODE, target: e.name, sourceHandle: 'out', label: 'only code creates', selection: { kind: 'entity', entity: e }, status: diff?.status.entities[e.name] === 'changed' ? undefined : diff?.status.entities[e.name] }));
+    }
+  }
+  return out;
+}
+
+const CODE_ROW_H = 34;
+const POLICY_ROW_H = 20;
+
+function codeNodes(model: ContractModel, filters: Filters, diff?: ContractDiff): DiagramNode[] {
+  if (!model.code || !showsCodeNode(model, filters, diff)) return [];
+  const status = diff?.status.code;
+  const section = (rows: number) => (rows ? SECTION_HEAD_H + rows * CODE_ROW_H : 0);
+  const whole: Node<CodeNodeData> = {
+    id: CODE_NODE,
+    type: 'code',
+    position: { x: 0, y: 0 },
+    width: CODE_WIDTH,
+    data: {
+      code: model.code,
+      diff: status,
+      estimatedHeight: HEADER_H + ROW_H + SECTION_HEAD_H * 2 + Math.ceil(model.code.capabilities.length / 3) * CHIP_ROW_H + policyRows(model.code).length * POLICY_ROW_H + PAD,
+    },
+  };
+  const modules = shownModules(model, filters, diff).map(
+    (module): Node<ModuleNodeData> => ({
+      id: moduleNodeId(module.name),
+      type: 'module',
+      position: { x: 0, y: 0 },
+      width: MODULE_WIDTH,
+      data: {
+        module,
+        diff: status,
+        estimatedHeight: HEADER_H + (moduleSizeText(module) ? ROW_H : 0) + section(module.methods.length) + section(module.functions.length) + section(module.predicates.length) + PAD,
+      },
+    }),
+  );
+  return [whole, ...modules];
 }
 
 function relationshipEdges(
@@ -322,9 +463,9 @@ export function toNodes(model: ContractModel, view: ViewKind, edges: Edge[], dif
         diff: diff ? entityDiff(diff, entity.name) : undefined,
         moderation: modByType.get(entity.name),
         recordShown: recordShown.has(entity.name),
+        estimatedHeight: estimateNodeHeight(entity, modByType.get(entity.name)),
       },
       width: NODE_WIDTH,
-      height: estimateNodeHeight(entity, modByType.get(entity.name)),
     };
   });
 
@@ -335,9 +476,14 @@ export function toNodes(model: ContractModel, view: ViewKind, edges: Edge[], dif
       id: recordNodeId(t.type),
       type: 'record',
       position: { x: 0, y: 0 },
-      data: { entity, moderation: t, fields, referrers: moderatedReferrers(model, t.type) },
+      data: {
+        entity,
+        moderation: t,
+        fields,
+        referrers: moderatedReferrers(model, t.type),
+        estimatedHeight: HEADER_H + 30 + fields.length * ROW_H + (t.keptFields.length ? SECTION_HEAD_H : 0) + PAD,
+      },
       width: RECORD_WIDTH,
-      height: HEADER_H + 30 + fields.length * ROW_H + (t.keptFields.length ? SECTION_HEAD_H : 0) + PAD,
     };
   });
 
@@ -357,10 +503,10 @@ export function toNodes(model: ContractModel, view: ViewKind, edges: Edge[], dif
           : diff && !diff.base.externals.some((n) => n.id === node.id)
             ? 'added'
             : undefined,
+        estimatedHeight: node.kind === 'externalDocument' ? 70 : 52,
       },
       width: EXTERNAL_WIDTH,
-      height: node.kind === 'externalDocument' ? 70 : 52,
     }));
 
-  return [...entityNodes, ...recordNodes, ...externalNodes];
+  return [...codeNodes(model, filters, diff), ...entityNodes, ...recordNodes, ...externalNodes];
 }

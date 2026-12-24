@@ -3,6 +3,7 @@ import type { Network, ViewKind } from '../config';
 import type { ContractModel } from '../model/types';
 import { truncateMiddle } from '../format';
 import { EXAMPLES } from '../examples';
+import { codeMethods } from '../model/code';
 
 const NETWORKS: Network[] = ['testnet', 'mainnet', 'devnet', 'local'];
 
@@ -120,6 +121,7 @@ export function Toolbar({
         {model && (
           <span className="cv-meta" title={model.contractId}>
             {model.entities.length} types · {declared} references
+            {model.code ? ` · ${codeMethods(model.code).length} methods` : ''}
             {model.relationships.length > declared ? ` · ${model.relationships.length - declared} inferred` : ''}
             {model.contractId ? ` · ${truncateMiddle(model.contractId, 5, 5)}` : ''}
           </span>

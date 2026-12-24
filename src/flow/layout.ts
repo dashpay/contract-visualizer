@@ -3,7 +3,7 @@
 
 import ELK from 'elkjs/lib/elk.bundled.js';
 import type { Edge, Node } from '@xyflow/react';
-import { NODE_WIDTH } from './diagramToFlow';
+import { NODE_WIDTH, type NodeData } from './diagramToFlow';
 
 const elk = new ELK();
 
@@ -16,7 +16,7 @@ const LAYOUT_OPTIONS = {
   'elk.layered.considerModelOrder.strategy': 'NODES_AND_EDGES',
 };
 
-export async function layoutNodes<N extends Node>(nodes: N[], edges: Edge[]): Promise<N[]> {
+export async function layoutNodes<N extends Node<NodeData>>(nodes: N[], edges: Edge[]): Promise<N[]> {
   if (nodes.length === 0) return nodes;
 
   const graph = {
@@ -26,7 +26,7 @@ export async function layoutNodes<N extends Node>(nodes: N[], edges: Edge[]): Pr
     children: nodes.map((n) => ({
       id: n.id,
       width: n.measured?.width ?? n.width ?? NODE_WIDTH,
-      height: n.measured?.height ?? n.height ?? 120,
+      height: n.measured?.height ?? n.data.estimatedHeight,
     })),
     edges: edges
       .filter((e) => e.source !== e.target)
