@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { dataContractOf } from './model/code';
+import { modelFromPastedJson } from './model/introspect';
 import { contractFromFiles, fetchContractJson, fetchContractOrPackage, fileLabel, looksLikeUrl, toFetchableUrl, urlFromSource, urlSourceId } from './urlSource';
 
 const RAW = 'https://raw.githubusercontent.com/PastaPastaPasta/yappr/429da9df940ff3196858982d4b7af81331180f3f/contracts/yappr-social-contract-v9.json';
@@ -79,9 +81,24 @@ describe('packages of contracts with code', () => {
     await expect(fetchContractOrPackage('https://x.test/contract.json', host(alone, page))).resolves.toEqual({ documentSchemas: {} });
   });
 
-  it('should not pass off a package it could only read in part as a contract without code', async () => {
+  it('should keep a linked contract and say what could not be read beside it', async () => {
+    const alone = { 'contract.json': files['contract.json'] };
     const broken = () => new Response('', { status: 503 });
-    await expect(fetchContractOrPackage('https://x.test/contract.json', host({ 'contract.json': {} }, broken))).rejects.toThrow(/HTTP 503/);
+    const refused = () => {
+      throw new TypeError('Failed to fetch');
+    };
+    for (const missing of [broken, refused]) {
+      const read = await fetchContractOrPackage('https://x.test/contract.json', host(alone, missing));
+      expect(dataContractOf(read)).toEqual({ documentSchemas: {} });
+      expect(modelFromPastedJson(read).notice).toContain('manifest.json');
+    }
+    const partial = await fetchContractOrPackage('https://x.test/manifest.json', host({ 'manifest.json': manifest }, broken));
+    expect(modelFromPastedJson(partial)).toMatchObject({ code: { modules: [] }, notice: expect.stringContaining('contract.json (HTTP 503)') });
+  });
+
+  it('should read a linked manifest.json that holds the whole package', async () => {
+    const whole = { contract: files['contract.json'], manifest };
+    await expect(fetchContractOrPackage('https://x.test/manifest.json', host({ 'manifest.json': whole }))).resolves.toEqual(whole);
   });
 
   it('should put picked files together', () => {

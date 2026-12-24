@@ -203,4 +203,6 @@ export interface ContractModel {
   relationships: Relationship[];
   /** The contract's code, when it has any (protocol version 17). */
   code?: ContractCode;
+  /** What could not be read of the source, so what the diagram lacks. */
+  notice?: string;
 }

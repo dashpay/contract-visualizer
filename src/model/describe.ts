@@ -43,8 +43,8 @@ export const compactNumber = (n: unknown): string =>
   typeof n === 'number' ? new Intl.NumberFormat('en-US', { notation: 'compact' }).format(n) : String(n);
 
 /** Credits with a DASH equivalent (1 DASH = 10^11 credits). */
-export function formatCredits(credits: number): string {
-  const dash = credits / 1e11;
+export function formatCredits(credits: number | bigint): string {
+  const dash = Number(credits) / 1e11;
   const dashText = dash >= 0.0001 ? `${dash.toLocaleString(undefined, { maximumSignificantDigits: 4 })} DASH` : `${dash.toExponential(1)} DASH`;
   return `${credits.toLocaleString()} credits (${dashText})`;
 }
@@ -125,7 +125,7 @@ export function documentTypeChips(entity: Entity): Chip[] {
     out.push({ text: 'mods write', detail: `Only the contract's moderators write ${modFields.join(', ')}.`, tone: 'moderation', href: kw('moderator-abilities', 'changefields') });
   }
   if (c.creationRestrictionMode === 1) {
-    out.push({ text: 'owner creates', detail: 'creationRestrictionMode 1: only the contract owner may create documents.', tone: 'access', href: kw('ownership-and-trading', 'creationrestrictionmode') });
+    out.push({ text: 'owner creates', detail: 'creationRestrictionMode 1: only the contract owner (and the contract\'s own code, if it has any) may create documents.', tone: 'access', href: kw('ownership-and-trading', 'creationrestrictionmode') });
   } else if (c.creationRestrictionMode === 2) {
     out.push(
       entity.code?.creates

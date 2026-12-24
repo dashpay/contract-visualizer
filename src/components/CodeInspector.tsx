@@ -14,6 +14,7 @@ import {
   policyRows,
   runtimeChips,
   signatureText,
+  timeText,
   typeText,
   unitsText,
   type CodeSignature,
@@ -100,22 +101,22 @@ function CodeView({ code }: { code: ContractCode }) {
         )}
       </Section>
       <Section title="policy">
-        <Rows rows={policyRows(code.policy).map((r) => [r.label, r.value])} />
+        <Rows rows={policyRows(code).map((r) => [r.label, r.value])} />
       </Section>
       {buckets.length > 0 && (
-        <Section title="buckets">
+        <Section title={code.runtime?.more.includes('buckets') ? `the first ${buckets.length} buckets` : 'buckets'}>
           <Rows
             rows={buckets.map((b) => [b.bucket, b.credits ?? (b.from.length ? `from ${b.from.join(', ')}` : '')])}
           />
         </Section>
       )}
       {code.runtime && code.runtime.jobs.length > 0 && (
-        <Section title="scheduled calls">
+        <Section title={code.runtime.more.includes('jobs') ? `the first ${code.runtime.jobs.length} scheduled calls` : 'scheduled calls'}>
           <ul className="cv-explain">
             {code.runtime.jobs.map((j) => (
               <li key={j.id}>
                 <code>{j.method}</code>
-                {j.dueAtMs !== undefined ? ` at ${new Date(j.dueAtMs).toISOString()}` : ''}
+                {j.dueAtMs !== undefined ? ` at ${timeText(j.dueAtMs)}` : ''}
                 {j.periodMs ? `, every ${formatDuration(j.periodMs / 1000)}` : ''}, paid from <code>{j.payerBucket}</code>
               </li>
             ))}

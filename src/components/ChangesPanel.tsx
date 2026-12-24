@@ -146,6 +146,11 @@ export function ChangesPanel({ diff, baseLabel, headLabel, pr, onlyChanged, onOn
                 : 'No change breaks an update rule.'}
             {summary.checks > 0 && ` ${summary.checks} to check by hand.`}
           </p>
+          {[diff.base.notice && `Base: ${diff.base.notice}`, diff.head.notice && `Head: ${diff.head.notice}`].filter(Boolean).map((notice) => (
+            <p key={notice} className="cv-notice" role="status">
+              {notice}
+            </p>
+          ))}
           <div className="cv-changes-filters">
             <label>
               <input type="checkbox" checked={refusedOnly} onChange={(e) => setRefusedOnly(e.target.checked)} /> refused only

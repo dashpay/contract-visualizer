@@ -490,6 +490,11 @@ export default function App() {
           )}
           {model && status !== 'error' && !diff && (
             <div className="cv-leftpanels">
+              {model.notice && (
+                <p className="cv-notice" role="status">
+                  {model.notice}
+                </p>
+              )}
               <ContractMetaPanel model={model} />
               <ModerationPanel model={model} onFocus={(id) => setFocus((f) => ({ id, n: (f?.n ?? 0) + 1 }))} />
             </div>

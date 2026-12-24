@@ -1,7 +1,7 @@
 import { createContext, useContext } from 'react';
 import type { Entity, ExternalNode, Field, Index, Relationship } from '../model/types';
 import type { CodeFunction, CodeMethod, CodeModule, CodePredicate, ContractCode } from '../model/code';
-import { functionKey, methodKey, moduleKey, predicateKey } from '../model/codeDiff';
+import { functionKey, guardKey, methodKey, moduleKey } from '../model/codeDiff';
 import type { RecordField, TypeModeration } from '../model/moderation';
 
 export type Selection =
@@ -35,7 +35,7 @@ export function selectCode(code: ContractCode, key: string): Selection {
     if (method) return { kind: 'method', method };
     const fn = module.functions.find((f) => functionKey(f) === key);
     if (fn) return { kind: 'function', fn };
-    const predicate = module.predicates.find((p) => predicateKey(p) === key);
+    const predicate = module.predicates.find((p) => p.actions.some((a) => guardKey(p.documentType, a) === key));
     if (predicate) return { kind: 'predicate', predicate };
   }
   return { kind: 'code' };

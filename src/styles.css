@@ -245,6 +245,11 @@ button { font: inherit; cursor: pointer; }
 .cv-external-sub { font-size: 10px; color: var(--text-muted); }
 .cv-external-count { position: absolute; right: 12px; top: 8px; font-size: 9.5px; color: var(--text-muted); }
 
+.cv-notice {
+  margin: 0; padding: 8px 12px; font-size: 12px; line-height: 1.4; overflow-wrap: anywhere;
+  background: var(--surface); border: 1px solid var(--diff-changed); border-radius: var(--radius);
+}
+
 /* The contract's code: its modules, and the code as a whole */
 .cv-code { border-color: var(--code); }
 .cv-code-head { background: var(--code-bg); }

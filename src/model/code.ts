@@ -107,9 +107,13 @@ export interface CodeRuntime {
   wiped: boolean;
   deprecated: boolean;
   unsupportedFromMs?: number;
+  /** The longest notice the contract ever promised, which binds this version too. */
+  noticeMs: number;
   /** Credits by bucket. */
-  credits: Record<string, number>;
+  credits: Record<string, bigint>;
   jobs: CodeJob[];
+  /** What there is more of than was read: 'buckets', 'jobs'. */
+  more: string[];
 }
 
 export interface ContractCode {
@@ -156,11 +160,16 @@ export function contractPackage(input: unknown): ContractPackage | undefined {
   };
 }
 
-/** The data contract in an input that may be a package. */
+/** The data contract in an input that may be a package, or a contract with a notice (urlSource.ts). */
 export function dataContractOf(input: unknown): unknown {
   const pkg = contractPackage(input);
-  return pkg ? (pkg.contract ?? { documentSchemas: {} }) : input;
+  if (pkg) return pkg.contract ?? { documentSchemas: {} };
+  return isObj(input) && noticeOf(input) !== undefined ? input.contract : input;
 }
+
+/** What could not be read of a linked package. */
+export const noticeOf = (input: unknown): string | undefined =>
+  isObj(input) && typeof input.notice === 'string' ? input.notice : undefined;
 
 function deposits(v: unknown): CodeDeposits {
   const d = isObj(v) ? v : {};
@@ -184,8 +193,8 @@ function runtime(v: Json | undefined): CodeRuntime | undefined {
   const state = isObj(v.state) ? v.state : {};
   const info = isObj(v.info) ? v.info : {};
   const pending = isObj(state.pending) ? state.pending : undefined;
-  const credits: Record<string, number> = {};
-  for (const [bucket, amount] of Object.entries(isObj(v.credits) ? v.credits : {})) credits[bucket] = integer(amount) ?? 0;
+  const credits: Record<string, bigint> = {};
+  for (const [bucket, amount] of Object.entries(isObj(v.credits) ? v.credits : {})) credits[bucket] = /^\d+$/.test(String(amount)) ? BigInt(String(amount)) : 0n;
   return {
     version: integer(v.version) ?? 0,
     activeVersion: integer(state.activeVersion),
@@ -196,7 +205,9 @@ function runtime(v: Json | undefined): CodeRuntime | undefined {
     wiped: state.wiped === true,
     deprecated: info.deprecated === true,
     unsupportedFromMs: integer(info.unsupportedFromMs),
+    noticeMs: integer(state.noticeMs) ?? 0,
     credits,
+    more: strings(v.more),
     jobs: Object.entries(isObj(v.jobs) ? v.jobs : {}).map(([id, j]) => {
       const job = isObj(j) ? j : {};
       return {
@@ -299,12 +310,13 @@ export function withCode(model: ContractModel, code: ContractCode): ContractMode
   };
 }
 
-/** `i64`, `identifier[]`, `string?`, or the name of an object or a choice. */
-export function typeText(type: CodeType): string {
-  if (typeof type === 'string') return type === 'text' ? 'string' : type === 'nothing' ? 'nothing' : type;
+/** `i64`, `identifier[]`, `string?`, or the name of an object or a choice; `?` for what is no type. */
+export function typeText(type: unknown): string {
+  if (typeof type === 'string') return type === 'text' ? 'string' : type;
+  if (!isObj(type)) return '?';
   const [kind, inner] = Object.entries(type)[0] ?? ['any', undefined];
-  if (kind === 'list') return `${typeText(inner as CodeType)}[]`;
-  if (kind === 'optional') return `${typeText(inner as CodeType)}?`;
+  if (kind === 'list') return `${typeText(inner)}[]`;
+  if (kind === 'optional') return `${typeText(inner)}?`;
   if (!isObj(inner)) return kind;
   if (kind === 'integer') return `${inner.signed === true ? 'i' : 'u'}${String(inner.bits)}`;
   if (kind === 'bytes') return typeof inner.length === 'number' ? `bytes[${inner.length}]` : 'bytes';
@@ -327,7 +339,7 @@ export function namedTypes(signature: CodeSignature): NamedType[] {
     if (!isObj(inner) || found.has(text(inner.name))) return;
     if (kind === 'object') {
       const fields = objects(inner.fields);
-      found.set(text(inner.name), { name: text(inner.name), members: fields.map((f) => `${text(f.name)}: ${typeText(f.ty as CodeType)}`) });
+      found.set(text(inner.name), { name: text(inner.name), members: fields.map((f) => `${text(f.name)}: ${typeText(f.ty)}`) });
       fields.forEach((f) => visit(f.ty));
     } else if (kind === 'choice') {
       found.set(text(inner.name), { name: text(inner.name), members: strings(inner.variants) });
@@ -420,11 +432,19 @@ const UPDATE_LABEL: Record<string, string> = {
 
 const duration = (ms: number) => formatDuration(ms / 1000);
 
-export function policyRows(policy: CodePolicy): Array<{ label: string; value: string }> {
+/** A block time, which a file can hold anything for. */
+export function timeText(ms: number): string {
+  const date = new Date(ms);
+  return Number.isNaN(date.getTime()) ? String(ms) : date.toISOString().replace('T', ' ').replace(/\.\d+Z$/, ' UTC');
+}
+
+export function policyRows({ policy, runtime }: ContractCode): Array<{ label: string; value: string }> {
+  const earlier = runtime && runtime.noticeMs > policy.noticeMs;
+  const notice = earlier ? runtime.noticeMs : policy.noticeMs;
   const taken = depositsText(policy.deposits);
   return [
     { label: 'updates', value: UPDATE_LABEL[policy.update] ?? policy.update },
-    { label: 'notice', value: policy.noticeMs ? `${duration(policy.noticeMs)} before a change` : 'none promised' },
+    { label: 'notice', value: notice ? `${duration(notice)} before a change${earlier ? ', as an earlier version promised' : ''}` : 'none promised' },
     {
       label: 'receipts',
       value: typeof policy.receipts === 'object' ? `kept for ${duration(policy.receipts.keepFor)}` : policy.receipts === 'keep' ? 'kept' : 'not kept',
@@ -437,21 +457,22 @@ export function policyRows(policy: CodePolicy): Array<{ label: string; value: st
 export function runtimeChips(r: CodeRuntime): Chip[] {
   const out: Chip[] = [];
   const active = r.activeVersion === r.version;
-  out.push({
-    text: `v${r.version} ${active ? 'active' : 'pending'}`,
-    detail: active ? 'The version calls run unless they name another one.' : 'It waits until enough evonodes voted that they are ready to run it.',
-    tone: active ? 'reference' : 'lifecycle',
-    href: `${CODE_BOOK}deploying.md#becoming-active`,
-  });
-  if (r.pending && r.pending.version !== r.version) {
-    out.push({ text: `v${r.pending.version} pending`, detail: 'A newer version waits for the evonodes.', tone: 'lifecycle', href: `${CODE_BOOK}deploying.md#becoming-active` });
+  const href = `${CODE_BOOK}deploying.md#becoming-active`;
+  if (active) out.push({ text: `v${r.version} active`, detail: 'The version calls run unless they name another one.', tone: 'reference', href });
+  if (r.pending) {
+    const { version, activatesAtMs } = r.pending;
+    out.push(
+      activatesAtMs === undefined
+        ? { text: `v${version} waits for votes`, detail: 'It can activate once enough evonodes voted that they are ready to run it.', tone: 'lifecycle', href }
+        : { text: `v${version} scheduled`, detail: `Enough evonodes are ready for it. It activates at ${timeText(activatesAtMs)}.`, tone: 'lifecycle', href },
+    );
   }
   if (r.wiped) out.push({ text: 'wiped', detail: 'The network ended this contract: its code never runs again.', tone: 'moderation', href: `${CODE_BOOK}network-control.md#wipe` });
   if (r.frozenByNetwork) out.push({ text: 'frozen by the network', detail: 'The evonodes stopped it; no call runs.', tone: 'moderation', href: `${CODE_BOOK}network-control.md#freeze-and-unfreeze` });
   if (r.frozenByContract) out.push({ text: 'frozen by itself', detail: 'Only methods marked while frozen can be called.', tone: 'lifecycle', href: `${CODE_BOOK}network-control.md#freeze-and-unfreeze` });
   if (r.deprecated) out.push({ text: 'deprecated', detail: 'The owner warns against using this version.', tone: 'lifecycle', href: `${CODE_BOOK}deploying.md#old-versions` });
   if (r.unsupportedFromMs !== undefined) {
-    out.push({ text: 'support ends', detail: `It can no longer be called from ${new Date(r.unsupportedFromMs).toISOString()}.`, tone: 'lifecycle', href: `${CODE_BOOK}deploying.md#old-versions` });
+    out.push({ text: 'support ends', detail: `It can no longer be called from ${timeText(r.unsupportedFromMs)}.`, tone: 'lifecycle', href: `${CODE_BOOK}deploying.md#old-versions` });
   }
   return out;
 }

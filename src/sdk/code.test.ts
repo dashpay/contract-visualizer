@@ -41,8 +41,16 @@ describe('fetchCode', () => {
     const code = parseCode(fetched as Parameters<typeof parseCode>[0]);
     expect(code.modules[1].hash).toBe(scoreBoard.manifest.modules[1].codeHash);
     expect(code.modules[1].predicates[0].maxUnits).toBe(500000);
-    expect(code.runtime).toMatchObject({ version: 2, activeVersion: 2, credits: { main: 7, prizes: 2 ** 60 }, jobs: [{ id: 'job1', dueAtMs: 5 }] });
+    expect(code.runtime).toMatchObject({ version: 2, activeVersion: 2, credits: { main: 7n, prizes: 2n ** 60n }, more: [], jobs: [{ id: 'job1', dueAtMs: 5 }] });
     expect(() => JSON.stringify(fetched)).not.toThrow();
+  });
+
+  it('should say when there is more than one page', async () => {
+    const node = sdk({ activeVersion: 2 });
+    const query = node.smartContracts.query;
+    const buckets = Array.from({ length: 100 }, (_, i) => `b${i}`);
+    node.smartContracts.query = async (q) => (q.$type === 'buckets' ? buckets : query(q));
+    expect((await fetchCode(node, 'id'))?.runtime.more).toEqual(['buckets']);
   });
 
   it('should show the version that waits when none runs yet', async () => {

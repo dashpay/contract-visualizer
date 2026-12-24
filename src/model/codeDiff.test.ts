@@ -19,7 +19,7 @@ describe('diffCode', () => {
       'module:points': 'changed',
       'method:score.create': 'changed',
       'method:score.high': 'removed',
-      'predicate:comment.scores.polite': 'changed',
+      'predicate:comment.replace': 'removed',
     });
     expect(diff.changes.every((c) => c.scope === 'code')).toBe(true);
   });
@@ -53,7 +53,53 @@ describe('diffCode', () => {
   it('should say when the base is final', () => {
     const final = structuredClone(scoreBoard);
     final.manifest.policy.update = 'never';
-    const change = diffContracts(final, scoreBoard).changes.find((c) => c.target === 'code')!;
-    expect(change.note).toContain('nobody may replace it');
+    expect(diffContracts(final, scoreBoard).summary.refused).toBe(1);
+
+    const rebuilt = structuredClone(final);
+    rebuilt.manifest.modules[0].codeHash = 'other';
+    const diff = diffContracts(final, rebuilt);
+    expect(diff.summary.refused).toBe(1);
+    expect(diff.changes.find((c) => c.target === 'code')!.refusals[0].code).toBe(41606);
+    expect(diffContracts(final, final).changes).toEqual([]);
+  });
+
+  /** The status of the code after one edit of the score board. */
+  const after = (edit: (copy: typeof scoreBoard) => void) => {
+    const copy = structuredClone(scoreBoard);
+    edit(copy);
+    return diffContracts(scoreBoard, copy);
+  };
+
+  it('should compare each action a predicate judges on its own', () => {
+    const edited = after((c) => {
+      c.manifest.predicates[0].maxUnits = 1;
+    });
+    expect(edited.status.code).toEqual({ 'predicate:comment.create': 'changed' });
+    const [module] = edited.merged.code!.modules.filter((m) => m.predicates.length);
+    expect(module.predicates.map((p) => p.actions)).toEqual([['create'], ['replace']]);
+  });
+
+  it('should compare the signatures both sides have', () => {
+    const edited = after((c) => {
+      c.interface.methods = c.interface.methods.filter((m) => m.name !== 'score.high');
+      c.interface.methods.find((m) => m.name === 'score.add')!.returns = 'bool';
+    });
+    expect(edited.status.code).toEqual({ 'method:score.add': 'changed' });
+  });
+
+  it('should see a change inside a named type', () => {
+    const edited = after((c) => {
+      const total = c.interface.methods.find((m) => m.name === 'score.total') as unknown as { returns: { object: { fields: unknown[] } } };
+      total.returns.object.fields.pop();
+    });
+    expect(edited.changes.map((c) => c.keys.map((k) => k.key))).toEqual([['types']]);
+  });
+
+  it('should report another implementation without warning the callers', () => {
+    const edited = after((c) => {
+      c.manifest.methods.find((m) => m.name === 'score.total')!.export = 'score.high';
+      c.interface.methods = [];
+    });
+    expect(edited.changes.map((c) => [c.target, c.note])).toEqual([['method:score.total', undefined]]);
   });
 });

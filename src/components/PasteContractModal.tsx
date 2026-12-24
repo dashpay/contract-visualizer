@@ -12,8 +12,21 @@ export function PasteContractModal({ onApply, onClose, error }: Props) {
   const [text, setText] = useState('');
 
   const openFiles = async (list: FileList) => {
-    const files = await Promise.all([...list].map(async (f) => ({ name: f.name, text: await f.text() })));
-    onApply(() => contractFromFiles(files));
+    try {
+      const files = await Promise.all(
+        [...list].map(async (f) => ({
+          name: f.name,
+          text: await f.text().catch(() => {
+            throw new Error(`${f.name} could not be read.`);
+          }),
+        })),
+      );
+      onApply(() => contractFromFiles(files));
+    } catch (err) {
+      onApply(() => {
+        throw err;
+      });
+    }
   };
 
   return (
@@ -39,7 +52,9 @@ export function PasteContractModal({ onApply, onClose, error }: Props) {
           placeholder='{ "testCase": { "properties": { … }, "indices": [ … ] } }'
           onChange={(e) => setText(e.target.value)}
         />
-        {error && <p className="cv-error">{error}</p>}
+        {error && <p className="cv-error" role="alert">
+            {error}
+          </p>}
         <div className="cv-modal-actions">
           <button type="button" className="cv-primary" disabled={!text.trim()} onClick={() => onApply(() => JSON.parse(text) as unknown)}>
             Render

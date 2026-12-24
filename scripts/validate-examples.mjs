@@ -32,8 +32,8 @@ let failed = false;
 for (const file of readdirSync(examplesDir).filter((f) => f.endsWith('.json')).sort()) {
   const key = file.replace(/\.json$/, '');
   const json = readExample(file);
-  // A contract with code uses the language of protocol version 17, which no
-  // published SDK parses yet. `cargo dash-contract build` checked it when it
+  // A contract with code needs protocol version 17, and its integer types (u32,
+  // i64) version 16. No published SDK parses them yet. `cargo dash-contract build` checked it when it
   // wrote the package.
   if (json.manifest) {
     console.log(`skip  ${key}: a contract with code, built for protocol version ${json.build.protocolVersion}`);

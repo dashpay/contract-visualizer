@@ -4,7 +4,7 @@
 // from a fetched contract's toJSON(), a pasted contract or a bundled example.
 // We never need a platform version: every keyword is read from the raw schema.
 
-import { contractPackage, parseCode, withCode } from './code';
+import { contractPackage, dataContractOf, noticeOf, parseCode, withCode } from './code';
 import { makeReference } from './references';
 import type { ContractModel, EncryptedFor, Entity, Field, Index, IndexField, Reference } from './types';
 
@@ -427,8 +427,10 @@ export function modelFromPastedJson(input: unknown): ContractModel {
   if (input == null || typeof input !== 'object') {
     throw new Error('Pasted value is not a JSON object.');
   }
+  const notice = noticeOf(input);
   const pkg = contractPackage(input);
-  if (pkg) return withCode(pkg.contract ? modelFromPastedJson(pkg.contract) : toContractModel({}), parseCode(pkg));
+  if (pkg) return { ...withCode(pkg.contract ? modelFromPastedJson(pkg.contract) : toContractModel({}), parseCode(pkg)), notice };
+  if (notice) return { ...modelFromPastedJson(dataContractOf(input)), notice };
   const obj = input as Record<string, unknown>;
   const wrapped = (obj.documentSchemas ?? obj.schemas ?? obj.documents) as Record<string, Schema> | undefined;
   if (wrapped && typeof wrapped === 'object') {

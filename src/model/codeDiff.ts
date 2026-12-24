@@ -2,114 +2,154 @@
 // `cargo dash-contract check --against` judges it: a method that is gone or
 // different breaks the contracts and scheduled calls that name it.
 
-import { codeMethods, signatureText, type CodeFunction, type CodeMethod, type CodeModule, type CodePredicate, type ContractCode } from './code';
+import { CODE_BOOK, codeMethods, signatureText, type CodeFunction, type CodePredicate, type CodeSignature, type ContractCode } from './code';
 import type { Change, ChangeKind, KeyChange } from './diff';
-import { sameJson } from './updateRules';
+import { sameJson, type Refusal } from './updateRules';
+
+type Status = Record<string, ChangeKind>;
 
 /** Keys of `DiffStatus.code`; 'code' is the contract's code as a whole. */
 export const moduleKey = (name: string) => `module:${name}`;
 export const methodKey = (name: string) => `method:${name}`;
 export const functionKey = (f: CodeFunction) => `function:${f.module}.${f.name}`;
-export const predicateKey = (p: CodePredicate) => `predicate:${p.documentType}.${p.module}.${p.export}`;
+/** A manifest has one predicate at most for each action on a document type. */
+export const guardKey = (documentType: string, action: string) => `predicate:${documentType}.${action}`;
+
+/** The status of a predicate's row, which stands for all actions it judges in the same way. */
+export function predicateStatus(p: CodePredicate, status: Status | undefined): ChangeKind | undefined {
+  const all = new Set(p.actions.map((a) => status?.[guardKey(p.documentType, a)]));
+  return all.size > 1 ? 'changed' : [...all][0];
+}
 
 const BREAKS: Partial<Record<ChangeKind, string>> = {
   removed: 'Contracts and scheduled calls that call it fail once the new version is active.',
   changed: 'Contracts and scheduled calls that call it the old way may fail once the new version is active.',
 };
 
-function changed(before: Record<string, unknown>, after: Record<string, unknown>): KeyChange[] {
-  return Object.keys({ ...before, ...after })
-    .filter((key) => !sameJson(before[key], after[key]))
-    .map((key) => ({ key, before: before[key], after: after[key] }));
-}
-
-/** A method as its callers see it. The module that implements it may change without them noticing. */
-const methodFace = (m: CodeMethod, signatures: boolean) => ({
-  signature: signatures && m.signature ? signatureText(m.signature) : undefined,
-  types: signatures ? m.signature : undefined,
-  callers: m.callers,
-  deposits: m.deposits,
-  whileFrozen: m.whileFrozen,
-});
+const FINAL: Refusal = {
+  severity: 'refused',
+  code: 41606,
+  error: 'ContractManagementNotAllowedError',
+  rule: 'the policy of the base says that nobody may replace it.',
+  href: `${CODE_BOOK}deploying.md#the-workspace`,
+};
 
 interface Part {
   key: string;
   node: string;
   title: string;
   face: Record<string, unknown>;
+  signature?: CodeSignature;
 }
 
-export function diffCode(
-  base: ContractCode | undefined,
-  head: ContractCode | undefined,
-): { changes: Change[]; status: Record<string, ChangeKind>; merged?: ContractCode } {
-  const changes: Change[] = [];
-  const status: Record<string, ChangeKind> = {};
-  if (!base && !head) return { changes, status };
-  // A node does not know signatures: compare them only when both sides have them.
-  const signatures = [base, head].every((c) => !c || codeMethods(c).every((m) => m.signature));
+function changedKeys(before: Part, after: Part): KeyChange[] {
+  const out = Object.keys({ ...before.face, ...after.face })
+    .filter((key) => !sameJson(before.face[key], after.face[key]))
+    .map((key) => ({ key, before: before.face[key], after: after.face[key] }) as KeyChange);
+  // A node does not know signatures: they are compared where both sides have them.
+  const [b, a] = [before.signature, after.signature];
+  if (b && a && !sameJson(b, a)) {
+    const [from, to] = [signatureText(b), signatureText(a)];
+    // The same names can stand for objects with other members.
+    out.push(from !== to ? { key: 'signature', before: from, after: to } : { key: 'types', before: b, after: a });
+  }
+  return out;
+}
 
-  const compare = (before: Part[], after: Part[], note?: (kind: ChangeKind) => string | undefined) => {
-    const old = new Map(before.map((p) => [p.key, p]));
-    const now = new Map(after.map((p) => [p.key, p]));
-    for (const [key, part] of new Map([...now, ...[...old].filter(([k]) => !now.has(k))])) {
+const whole = (c: ContractCode): Part[] => [
+  { key: 'code', node: 'code:', title: 'code', face: { capabilities: c.capabilities, ...Object.fromEntries(Object.entries(c.policy).map(([k, v]) => [`policy.${k}`, v])) } },
+];
+const modules = (c: ContractCode): Part[] =>
+  c.modules.map((m) => ({ key: moduleKey(m.name), node: `module:${m.name}`, title: `module ${m.name}`, face: { hash: m.hash, dependencies: m.dependencies } }));
+const methods = (c: ContractCode): Part[] =>
+  codeMethods(c).map((m) => ({
+    key: methodKey(m.name),
+    node: `module:${m.module}`,
+    title: `method ${m.name}`,
+    face: { callers: m.callers, deposits: m.deposits, whileFrozen: m.whileFrozen, implementation: `${m.module}.${m.export}` },
+    signature: m.signature,
+  }));
+const functions = (c: ContractCode): Part[] =>
+  c.modules.flatMap((m) =>
+    m.functions.map((f) => ({ key: functionKey(f), node: `module:${m.name}`, title: `function ${m.name}.${f.name}`, face: {}, signature: f.signature })),
+  );
+const predicates = (c: ContractCode): Part[] =>
+  c.modules.flatMap((m) =>
+    m.predicates.flatMap((p) =>
+      p.actions.map((action) => ({
+        key: guardKey(p.documentType, action),
+        node: `module:${m.name}`,
+        title: `predicate on ${action} of ${p.documentType}`,
+        face: { implementation: `${p.module}.${p.export}`, maxUnits: p.maxUnits },
+      })),
+    ),
+  );
+
+export function diffCode(base: ContractCode | undefined, head: ContractCode | undefined): { changes: Change[]; status: Status; merged?: ContractCode } {
+  const changes: Change[] = [];
+  const status: Status = {};
+
+  for (const parts of [whole, modules, methods, functions, predicates]) {
+    const old = new Map((base ? parts(base) : []).map((p) => [p.key, p]));
+    const now = new Map((head ? parts(head) : []).map((p) => [p.key, p]));
+    for (const [key, part] of new Map([...old, ...now])) {
       const b = old.get(key);
       const a = now.get(key);
-      const keys = b && a ? changed(b.face, a.face).filter((k) => k.key !== 'types' || sameJson(b.face.signature, a.face.signature)) : [];
+      const keys = b && a ? changedKeys(b, a) : [];
       if (b && a && !keys.length) continue;
       const kind: ChangeKind = !b ? 'added' : !a ? 'removed' : 'changed';
       status[key] = kind;
-      changes.push({ id: key, kind, scope: 'code', target: key, node: part.node, title: part.title, keys, refusals: [], note: note?.(kind) });
+      // Which function implements a method is nothing its callers notice.
+      const noticed = kind !== 'changed' || keys.some((k) => k.key !== 'implementation');
+      changes.push({
+        id: key,
+        kind,
+        scope: 'code',
+        target: key,
+        node: part.node,
+        title: part.title,
+        keys,
+        refusals: [],
+        note: parts === methods && noticed ? BREAKS[kind] : undefined,
+      });
     }
-  };
+  }
 
-  const whole = (c: ContractCode | undefined): Part[] =>
-    c ? [{ key: 'code', node: 'code:', title: 'code', face: { capabilities: c.capabilities, ...Object.fromEntries(Object.entries(c.policy).map(([k, v]) => [`policy.${k}`, v])) } }] : [];
-  const modules = (c: ContractCode | undefined): Part[] =>
-    (c?.modules ?? []).map((m) => ({ key: moduleKey(m.name), node: `module:${m.name}`, title: `module ${m.name}`, face: { hash: m.hash, dependencies: m.dependencies } }));
-  const methods = (c: ContractCode | undefined): Part[] =>
-    (c ? codeMethods(c) : []).map((m) => ({ key: methodKey(m.name), node: `module:${m.module}`, title: `method ${m.name}`, face: methodFace(m, signatures) }));
-  const functions = (c: ContractCode | undefined): Part[] =>
-    (c?.modules ?? []).flatMap((m) => m.functions).map((f) => ({
-      key: functionKey(f),
-      node: `module:${f.module}`,
-      title: `function ${f.module}.${f.name}`,
-      face: { signature: signatures && f.signature ? signatureText(f.signature) : undefined },
-    }));
-  const predicates = (c: ContractCode | undefined): Part[] =>
-    (c?.modules ?? []).flatMap((m) => m.predicates).map((p) => ({
-      key: predicateKey(p),
-      node: `module:${p.module}`,
-      title: `predicate ${p.export} on ${p.documentType}`,
-      face: { actions: p.actions, maxUnits: p.maxUnits },
-    }));
-
-  compare(whole(base), whole(head), () =>
-    base?.policy.update === 'never' && head ? 'The base says that nobody may replace it, so the network refuses another version.' : undefined,
-  );
-  compare(modules(base), modules(head));
-  compare(methods(base), methods(head), (kind) => BREAKS[kind]);
-  compare(functions(base), functions(head));
-  compare(predicates(base), predicates(head));
-
+  // Any change at all makes another version, which a final one does not allow.
+  if (changes.length && head && base?.policy.update === 'never') {
+    let code = changes.find((c) => c.target === 'code');
+    if (!code) {
+      code = { id: 'code', kind: 'changed', scope: 'code', target: 'code', node: 'code:', title: 'code', keys: [], refusals: [] };
+      changes.unshift(code);
+      status.code = 'changed';
+    }
+    code.refusals.push(FINAL);
+  }
   return { changes, status, merged: head && base ? mergeCode(base, head, status) : (head ?? base) };
 }
 
 /** The head's code with what it removed put back, for the canvas to draw as removed. */
-function mergeCode(base: ContractCode, head: ContractCode, status: Record<string, ChangeKind>): ContractCode {
+function mergeCode(base: ContractCode, head: ContractCode, status: Status): ContractCode {
   const gone = (key: string) => status[key] === 'removed';
-  const names = new Set(head.modules.map((m) => m.name));
-  const modules: CodeModule[] = head.modules.map((m) => {
-    const old = base.modules.find((b) => b.name === m.name);
-    if (!old) return m;
-    return {
-      ...m,
-      methods: [...m.methods, ...old.methods.filter((x) => gone(methodKey(x.name)))],
-      functions: [...m.functions, ...old.functions.filter((x) => gone(functionKey(x)))],
-      predicates: [...m.predicates, ...old.predicates.filter((x) => gone(predicateKey(x)))],
-    };
+  const removed = new Map(
+    base.modules.map((m) => [
+      m.name,
+      {
+        ...m,
+        methods: m.methods.filter((x) => gone(methodKey(x.name))),
+        functions: m.functions.filter((x) => gone(functionKey(x))),
+        predicates: m.predicates
+          .map((p) => ({ ...p, actions: p.actions.filter((a) => gone(guardKey(p.documentType, a))) }))
+          .filter((p) => p.actions.length),
+      },
+    ]),
+  );
+  const kept = head.modules.map((m) => {
+    const old = removed.get(m.name);
+    removed.delete(m.name);
+    return old
+      ? { ...m, methods: [...m.methods, ...old.methods], functions: [...m.functions, ...old.functions], predicates: [...m.predicates, ...old.predicates] }
+      : m;
   });
-  // A method that moved out of a removed module is drawn where it is now.
-  const removed = base.modules.filter((m) => !names.has(m.name)).map((m) => ({ ...m, methods: m.methods.filter((x) => gone(methodKey(x.name))) }));
-  return { ...head, modules: [...modules, ...removed] };
+  return { ...head, modules: [...kept, ...removed.values()] };
 }

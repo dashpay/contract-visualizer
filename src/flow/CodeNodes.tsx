@@ -1,10 +1,10 @@
 import { memo } from 'react';
 import { Handle, Position, type NodeProps } from '@xyflow/react';
-import { predicateHandle, type CodeNodeData, type ModuleNodeData } from './diagramToFlow';
+import { partKeys, predicateHandle, predicateId, type CodeNodeData, type ModuleNodeData } from './diagramToFlow';
 import { useSelect } from './selection';
 import { Chips, MARK } from './EntityNode';
 import { callersText, capabilityChips, codeMethods, methodChips, moduleSizeText, policyRows, runtimeChips, signatureText, unitsText } from '../model/code';
-import { functionKey, methodKey, moduleKey, predicateKey } from '../model/codeDiff';
+import { functionKey, methodKey, moduleKey, predicateStatus } from '../model/codeDiff';
 import type { ChangeKind } from '../model/diff';
 import { truncateMiddle } from '../format';
 import type { ReactNode } from 'react';
@@ -38,11 +38,7 @@ function ModuleNodeImpl({ data }: NodeProps) {
   const select = useSelect();
   const size = moduleSizeText(module);
   const status = diff?.[moduleKey(module.name)];
-  const touched = [
-    ...module.methods.map((m) => methodKey(m.name)),
-    ...module.functions.map(functionKey),
-    ...module.predicates.map(predicateKey),
-  ].some((key) => diff?.[key]);
+  const touched = partKeys(module).some((key) => diff?.[key]);
   // Who may call them is said once when it is the same for all.
   const callers = new Set(module.methods.map((m) => callersText(m.callers)));
   const sameCallers = callers.size === 1;
@@ -107,9 +103,9 @@ function ModuleNodeImpl({ data }: NodeProps) {
             predicates
           </div>
           {module.predicates.map((p) => (
-            <Row key={predicateKey(p)} status={diff?.[predicateKey(p)]} onOpen={() => select({ kind: 'predicate', predicate: p })}>
+            <Row key={predicateId(p)} status={predicateStatus(p, diff)} onOpen={() => select({ kind: 'predicate', predicate: p })}>
               <span className="cv-code-line">
-                <Mark status={diff?.[predicateKey(p)]} />
+                <Mark status={predicateStatus(p, diff)} />
                 <span className="cv-code-name">{p.export}</span>
                 <span className="cv-code-signature">
                   judges {p.actions.join(', ')} of {p.documentType} · ≤ {unitsText(p.maxUnits)}
@@ -161,7 +157,7 @@ function CodeNodeImpl({ data }: NodeProps) {
       </div>
       <div className="cv-code-section">
         <div className="cv-section-head">policy</div>
-        {policyRows(code.policy).map((r) => (
+        {policyRows(code).map((r) => (
           <div key={r.label} className="cv-code-policy">
             <span className="cv-muted">{r.label}</span>
             <span>{r.value}</span>

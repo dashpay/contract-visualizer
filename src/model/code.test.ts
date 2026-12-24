@@ -91,7 +91,7 @@ describe('describing the code', () => {
 
   it('should read the policy', () => {
     const policy = { update: 'never', noticeMs: 86400000, receipts: { keepFor: 2592000000 }, deposits };
-    expect(policyRows(variant({ policy }).policy).map((r) => r.value)).toEqual([
+    expect(policyRows(variant({ policy })).map((r) => r.value)).toEqual([
       'nobody: this version is final',
       '1d before a change',
       'kept for 30d',
@@ -111,8 +111,35 @@ describe('describing the code', () => {
 
   it('should say what a node knows about the version', () => {
     const state = { activeVersion: 2, lastVersion: 3, pending: { version: 3, activatesAtMs: null }, frozenByNetwork: true };
-    const c = parseCode({ manifest: scoreBoard.manifest, runtime: { version: 2, state, info: { deprecated: true }, credits: { main: '5' }, jobs: {} } });
-    expect(runtimeChips(c.runtime!).map((x) => x.text)).toEqual(['v2 active', 'v3 pending', 'frozen by the network', 'deprecated']);
-    expect(c.runtime!.credits).toEqual({ main: 5 });
+    const c = parseCode({ manifest: scoreBoard.manifest, runtime: { version: 2, state, info: { deprecated: true }, credits: { main: '9007199254740993' }, jobs: {} } });
+    expect(runtimeChips(c.runtime!).map((x) => x.text)).toEqual(['v2 active', 'v3 waits for votes', 'frozen by the network', 'deprecated']);
+    // Over 2^53: a number would round it.
+    expect(bucketRows(c)[0].credits).toMatch(/^9,007,199,254,740,993 credits/);
+  });
+
+  it('should tell a version that waits for votes from one that is scheduled', () => {
+    const state = { pending: { version: 1, activatesAtMs: 1800000000000 } };
+    const c = parseCode({ manifest: scoreBoard.manifest, runtime: { version: 1, state } });
+    const [chip] = runtimeChips(c.runtime!);
+    expect(chip.text).toBe('v1 scheduled');
+    expect(chip.detail).toContain('2027-01-15 08:00:00 UTC');
+  });
+
+  it('should show the notice an earlier version promised', () => {
+    const c = parseCode({ manifest: scoreBoard.manifest, runtime: { version: 2, state: { activeVersion: 2, noticeMs: 86400000 } } });
+    expect(policyRows(c)[1].value).toBe('1d before a change, as an earlier version promised');
+  });
+
+  it('should survive parts that are no types and no times', () => {
+    const methods = [{ name: 'count', method: {}, returns: { list: null }, arguments: [{ name: 'a', ty: { object: { name: 'A', fields: [{ name: 'b' }] } } }] }];
+    const c = parseCode({
+      manifest: { ...scoreBoard.manifest, methods: [{ name: 'count', module: 'scores', export: 'count' }] },
+      interface: { methods },
+      runtime: { version: 1, state: { activeVersion: 1 }, info: { unsupportedFromMs: 1e300 } },
+    });
+    const s = codeMethods(c)[0].signature!;
+    expect(signatureText(s)).toBe('(a: A) → ?[]');
+    expect(namedTypes(s)).toEqual([{ name: 'A', members: ['b: ?'] }]);
+    expect(() => runtimeChips(c.runtime!)).not.toThrow();
   });
 });

@@ -4,6 +4,8 @@
 // shows without code.
 
 const FIRST_PROTOCOL_VERSION = 17;
+/** How many buckets and scheduled calls are read: a node's largest page. The model says when there may be more. */
+const PAGE = 100;
 
 interface SmartContracts {
   query: (query: Record<string, unknown>) => Promise<unknown>;
@@ -21,7 +23,10 @@ function toJson(value: unknown): unknown {
   return value;
 }
 
-/** The manifest of the version calls run (or of the one that waits, when none runs yet) and what the contract holds. */
+/**
+ * The manifest of the version calls run (or of the one that waits, when none runs yet) and what the contract holds.
+ * Call it after another query: an SDK only learns the network's protocol version from its first answer.
+ */
 export async function fetchCode(sdk: object, contractId: string): Promise<{ manifest: unknown; runtime: Json } | undefined> {
   const { smartContracts, version } = sdk as { smartContracts?: SmartContracts; version: () => number };
   if (!smartContracts || version.call(sdk) < FIRST_PROTOCOL_VERSION) return undefined;
@@ -35,12 +40,13 @@ export async function fetchCode(sdk: object, contractId: string): Promise<{ mani
 
   const [versions, buckets, jobs] = await Promise.all([
     ask({ $type: 'versions', limit: 1, ...(shown > 0 ? { startAfter: shown - 1 } : {}) }) as Promise<Json>,
-    ask({ $type: 'buckets' }) as Promise<string[]>,
-    ask({ $type: 'jobs' }) as Promise<Json>,
+    ask({ $type: 'buckets', limit: PAGE }) as Promise<string[]>,
+    ask({ $type: 'jobs', limit: PAGE }) as Promise<Json>,
   ]);
   const info = versions[shown] as Json | undefined;
   if (!info) throw new Error(`The network did not return version ${shown} of the contract's code.`);
   const credits = buckets.length ? await ask({ $type: 'credits', buckets }) : {};
+  const more = [buckets.length === PAGE && 'buckets', Object.keys(jobs).length === PAGE && 'jobs'].filter(Boolean);
   const { manifest, ...rest } = info;
-  return { manifest, runtime: { version: shown, state, info: rest, credits, jobs } };
+  return { manifest, runtime: { version: shown, state, info: rest, credits, jobs, more } };
 }

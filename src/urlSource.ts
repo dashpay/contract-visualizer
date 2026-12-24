@@ -80,20 +80,15 @@ export async function fetchContractJson(input: string, fetchImpl: typeof fetch =
   }
 }
 
-/** A file beside a linked one, or undefined when there is none (a host may answer a missing file with a page). */
+/** A file beside a linked one: undefined when there is none (a host may answer a missing file with a page). */
 async function fetchSibling(url: URL, name: string, fetchImpl: typeof fetch): Promise<unknown> {
   const sibling = new URL(url);
   sibling.pathname = sibling.pathname.replace(/[^/]*$/, name);
-  let res: Response;
-  try {
-    res = await fetchImpl(sibling.toString(), { credentials: 'omit' });
-  } catch {
-    throw new Error(`Could not fetch ${sibling}, which belongs to the same package.`);
-  }
+  const res = await fetchImpl(sibling.toString(), { credentials: 'omit' });
   if (res.status >= 400 && res.status < 500 && res.status !== 429) return undefined;
-  if (!res.ok) throw new Error(`Could not fetch ${sibling}: HTTP ${res.status}.`);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const body = await res.text();
-  if (body.length > MAX_BYTES) throw new Error(`${sibling} is larger than 5 MB; that is not part of a contract.`);
+  if (body.length > MAX_BYTES) throw new Error('larger than 5 MB');
   try {
     return JSON.parse(body) as unknown;
   } catch {
@@ -104,18 +99,30 @@ async function fetchSibling(url: URL, name: string, fetchImpl: typeof fetch): Pr
 /**
  * Fetch a contract JSON file, or the whole package when the link names
  * contract.json or manifest.json of one that `cargo dash-contract build` wrote.
+ * A file beside it that cannot be read is no reason to refuse the linked one:
+ * a notice says what is missing.
  */
 export async function fetchContractOrPackage(input: string, fetchImpl: typeof fetch = fetch): Promise<unknown> {
   const file = await fetchContractJson(input, fetchImpl);
   const url = new URL(toFetchableUrl(input));
   const name = url.pathname.split('/').pop() ?? '';
-  if (!PACKAGE_FILE.test(name)) return file;
-  const beside = (sibling: string) => fetchSibling(url, sibling, fetchImpl);
-  const isContract = name === 'contract.json';
-  const manifest = isContract ? await beside('manifest.json') : file;
-  if (!contractPackage(manifest)) return file;
-  const [contract, iface, build] = await Promise.all([isContract ? file : beside('contract.json'), beside('interface.json'), beside('build.json')]);
-  return { contract, manifest, interface: iface, build };
+  const linked = contractPackage(file);
+  if (!PACKAGE_FILE.test(name) || (linked && linked.manifest !== file)) return file;
+
+  const unread: string[] = [];
+  const beside = (sibling: string) =>
+    fetchSibling(url, sibling, fetchImpl).catch((err: unknown) => {
+      unread.push(`${sibling} (${err instanceof Error ? err.message : String(err)})`);
+      return undefined;
+    });
+  const manifest = linked ? file : await beside('manifest.json');
+  const found = contractPackage(manifest) !== undefined;
+  const [contract, iface, build] = found
+    ? await Promise.all([linked ? beside('contract.json') : file, beside('interface.json'), beside('build.json')])
+    : [file];
+  const notice = unread.length ? `Could not read ${unread.join(', ')} beside the linked file, so what it holds is not shown.` : undefined;
+  if (!found) return notice ? { contract: file, notice } : file;
+  return { contract, manifest, interface: iface, build, notice };
 }
 
 /** The input a set of picked files makes: one JSON file as it is, or the files of a package together. */

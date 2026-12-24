@@ -7,7 +7,7 @@ import { documentTypeChips, refKind, type RefKind } from '../model/describe';
 import type { ContractModel, Entity, ExternalNode, Relationship } from '../model/types';
 import type { ChangeKind, ContractDiff } from '../model/diff';
 import { moduleSizeText, policyRows, type CodeModule, type CodePredicate, type ContractCode } from '../model/code';
-import { functionKey, methodKey, moduleKey, predicateKey } from '../model/codeDiff';
+import { functionKey, guardKey, methodKey, moduleKey, predicateStatus } from '../model/codeDiff';
 import type { Selection } from './selection';
 import { moderatedReferrers, moderationBandLines, moderationOverview, removalRecordFields, type RecordField, type TypeModeration } from '../model/moderation';
 
@@ -20,7 +20,9 @@ export const CODE_WIDTH = 290;
 export const CODE_NODE = 'code:';
 export const moduleNodeId = (name: string) => `module:${name}`;
 /** Source handle on a module that the edge to the type a predicate judges leaves from. */
-export const predicateHandle = (p: CodePredicate) => `out:${predicateKey(p)}`;
+export const predicateHandle = (p: CodePredicate) => `out:${predicateId(p)}`;
+/** No two predicates judge the same action, so the first one tells the rows apart. */
+export const predicateId = (p: CodePredicate) => guardKey(p.documentType, p.actions[0]);
 /** Node id of a type's removal record. */
 export const recordNodeId = (type: string) => `record:${type}`;
 /** Source handle on a moderated type that the edge to its removal record leaves from. */
@@ -97,7 +99,16 @@ export function estimateNodeHeight(entity: Entity, moderation?: TypeModeration):
   );
 }
 
-export interface EntityNodeData extends Record<string, unknown> {
+/**
+ * What every node carries: its estimated height, for the layout before the
+ * first paint. Not React Flow's `height` or `initialHeight`: it would size the
+ * node by them, and then measure the estimate.
+ */
+export interface NodeData extends Record<string, unknown> {
+  estimatedHeight: number;
+}
+
+export interface EntityNodeData extends NodeData {
   entity: Entity;
   view: ViewKind;
   /** Field paths an edge leaves from (each gets a source handle). */
@@ -114,7 +125,7 @@ export interface EntityNodeData extends Record<string, unknown> {
   recordShown?: boolean;
 }
 
-export interface RecordNodeData extends Record<string, unknown> {
+export interface RecordNodeData extends NodeData {
   entity: Entity;
   moderation: TypeModeration;
   fields: RecordField[];
@@ -122,19 +133,19 @@ export interface RecordNodeData extends Record<string, unknown> {
   referrers: string[];
 }
 
-export interface ExternalNodeData extends Record<string, unknown> {
+export interface ExternalNodeData extends NodeData {
   node: ExternalNode;
   incoming: number;
   status?: ChangeKind;
 }
 
-export interface ModuleNodeData extends Record<string, unknown> {
+export interface ModuleNodeData extends NodeData {
   module: CodeModule;
   /** Compare mode only: the status of each part of the code. */
   diff?: Record<string, ChangeKind>;
 }
 
-export interface CodeNodeData extends Record<string, unknown> {
+export interface CodeNodeData extends NodeData {
   code: ContractCode;
   diff?: Record<string, ChangeKind>;
 }
@@ -267,7 +278,8 @@ export function toEdges(
   ];
 }
 
-const partKeys = (m: CodeModule) => [moduleKey(m.name), ...m.methods.map((x) => methodKey(x.name)), ...m.functions.map(functionKey), ...m.predicates.map(predicateKey)];
+/** Every part of a module that can have changed. */
+export const partKeys = (m: CodeModule) => [moduleKey(m.name), ...m.methods.map((x) => methodKey(x.name)), ...m.functions.map(functionKey), ...m.predicates.flatMap((p) => p.actions.map((a) => guardKey(p.documentType, a)))];
 
 /** The modules drawn: all, or in compare mode with onlyChanged those with a change. */
 function shownModules(model: ContractModel, filters: Filters, diff?: ContractDiff): CodeModule[] {
@@ -316,13 +328,13 @@ function codeEdges(model: ContractModel, filters: Filters, diff?: ContractDiff):
       if (!types.has(p.documentType)) continue;
       out.push(
         edge({
-          id: `code:${predicateKey(p)}`,
+          id: `code:${predicateId(p)}`,
           source: moduleNodeId(m.name),
           target: p.documentType,
           sourceHandle: predicateHandle(p),
           label: `judges ${p.actions.join(', ')}`,
           selection: { kind: 'predicate', predicate: p },
-          status: diff?.status.code[predicateKey(p)],
+          status: predicateStatus(p, diff?.status.code),
         }),
       );
     }
@@ -346,18 +358,24 @@ function codeNodes(model: ContractModel, filters: Filters, diff?: ContractDiff):
     id: CODE_NODE,
     type: 'code',
     position: { x: 0, y: 0 },
-    data: { code: model.code, diff: status },
     width: CODE_WIDTH,
-    initialHeight: HEADER_H + ROW_H + SECTION_HEAD_H * 2 + Math.ceil(model.code.capabilities.length / 3) * CHIP_ROW_H + policyRows(model.code.policy).length * POLICY_ROW_H + PAD,
+    data: {
+      code: model.code,
+      diff: status,
+      estimatedHeight: HEADER_H + ROW_H + SECTION_HEAD_H * 2 + Math.ceil(model.code.capabilities.length / 3) * CHIP_ROW_H + policyRows(model.code).length * POLICY_ROW_H + PAD,
+    },
   };
   const modules = shownModules(model, filters, diff).map(
     (module): Node<ModuleNodeData> => ({
       id: moduleNodeId(module.name),
       type: 'module',
       position: { x: 0, y: 0 },
-      data: { module, diff: status },
       width: MODULE_WIDTH,
-      initialHeight: HEADER_H + (moduleSizeText(module) ? ROW_H : 0) + section(module.methods.length) + section(module.functions.length) + section(module.predicates.length) + PAD,
+      data: {
+        module,
+        diff: status,
+        estimatedHeight: HEADER_H + (moduleSizeText(module) ? ROW_H : 0) + section(module.methods.length) + section(module.functions.length) + section(module.predicates.length) + PAD,
+      },
     }),
   );
   return [whole, ...modules];
@@ -445,9 +463,9 @@ export function toNodes(model: ContractModel, view: ViewKind, edges: Edge[], dif
         diff: diff ? entityDiff(diff, entity.name) : undefined,
         moderation: modByType.get(entity.name),
         recordShown: recordShown.has(entity.name),
+        estimatedHeight: estimateNodeHeight(entity, modByType.get(entity.name)),
       },
       width: NODE_WIDTH,
-      initialHeight: estimateNodeHeight(entity, modByType.get(entity.name)),
     };
   });
 
@@ -458,9 +476,14 @@ export function toNodes(model: ContractModel, view: ViewKind, edges: Edge[], dif
       id: recordNodeId(t.type),
       type: 'record',
       position: { x: 0, y: 0 },
-      data: { entity, moderation: t, fields, referrers: moderatedReferrers(model, t.type) },
+      data: {
+        entity,
+        moderation: t,
+        fields,
+        referrers: moderatedReferrers(model, t.type),
+        estimatedHeight: HEADER_H + 30 + fields.length * ROW_H + (t.keptFields.length ? SECTION_HEAD_H : 0) + PAD,
+      },
       width: RECORD_WIDTH,
-      initialHeight: HEADER_H + 30 + fields.length * ROW_H + (t.keptFields.length ? SECTION_HEAD_H : 0) + PAD,
     };
   });
 
@@ -480,9 +503,9 @@ export function toNodes(model: ContractModel, view: ViewKind, edges: Edge[], dif
           : diff && !diff.base.externals.some((n) => n.id === node.id)
             ? 'added'
             : undefined,
+        estimatedHeight: node.kind === 'externalDocument' ? 70 : 52,
       },
       width: EXTERNAL_WIDTH,
-      initialHeight: node.kind === 'externalDocument' ? 70 : 52,
     }));
 
   return [...codeNodes(model, filters, diff), ...entityNodes, ...recordNodes, ...externalNodes];

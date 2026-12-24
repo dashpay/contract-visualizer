@@ -94,10 +94,11 @@ Where the code comes from:
 
 **Compare** also covers the code: methods, functions, predicates and modules that were added,
 removed or changed, and the capabilities and policy. A removed or changed method says that the
-contracts and scheduled calls that use it will fail.
+contracts and scheduled calls that use it may fail, and any change of a version that is final
+(`update: never`) counts as refused.
 
-The integer types these contracts use (`u32`, `i64`, …) need protocol version 17, so **GroveDB layout**
-and **Cost** say that they are not available for such a type until the pinned SDK knows them.
+The integer types these contracts use (`u32`, `i64`, …) came with protocol version 16, which the pinned SDK does not know, so **GroveDB layout**
+and **Cost** say that they are not available for such a type until the SDK is updated.
 
 ## How a document type is stored (GroveDB layout)
 
