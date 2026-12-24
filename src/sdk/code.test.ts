@@ -91,10 +91,11 @@ describe('withDeployedCode', () => {
 describe('contractJsonForSdk', () => {
   const documentSchemas = { a: { properties: { b: { type: 'string', enum: ['$contractId'] } } } };
 
-  it('should name a contract that has no id yet, and leave a registered one as it is', () => {
+  it('should name a contract that has no id yet, and leave a registered one and a bare map of types as they are', () => {
     const tokens = { 0: { admin: '$contractId' } };
     const built = contractJsonForSdk({ contract: { documentSchemas: {}, tokens }, manifest: scoreBoard.manifest });
     expect(built.tokens).toEqual({ 0: { admin: built.id } });
     expect(contractJsonForSdk({ id: 'x', documentSchemas }).documentSchemas).toEqual(documentSchemas);
+    expect(contractJsonForSdk(documentSchemas).documentSchemas).toEqual(documentSchemas);
   });
 });

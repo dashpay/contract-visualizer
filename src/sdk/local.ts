@@ -35,7 +35,8 @@ function nameContract(value: unknown): unknown {
 export function contractJsonForSdk(input: unknown): Record<string, unknown> {
   const contract = dataContractOf(input);
   const written = (contract && typeof contract === 'object' ? contract : {}) as Record<string, unknown>;
-  const obj = typeof written.id === 'string' ? written : (nameContract(written) as Record<string, unknown>);
+  const unnamed = written.documentSchemas !== undefined && typeof written.id !== 'string';
+  const obj = unnamed ? (nameContract(written) as Record<string, unknown>) : written;
   const schemas = obj.documentSchemas ?? obj.schemas ?? obj.documents;
   const base: Record<string, unknown> =
     schemas && typeof schemas === 'object' ? { ...obj, documentSchemas: schemas } : { documentSchemas: obj };
