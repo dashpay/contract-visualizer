@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fetchContractJson, fileLabel, looksLikeUrl, toFetchableUrl, urlFromSource, urlSourceId } from './urlSource';
+import { contractFromFiles, fetchContractJson, fetchContractOrPackage, fileLabel, looksLikeUrl, toFetchableUrl, urlFromSource, urlSourceId } from './urlSource';
 
 const RAW = 'https://raw.githubusercontent.com/PastaPastaPasta/yappr/429da9df940ff3196858982d4b7af81331180f3f/contracts/yappr-social-contract-v9.json';
 
@@ -53,5 +53,42 @@ describe('fetchContractJson', () => {
     }) as unknown as typeof fetch;
     await expect(fetchContractJson(RAW, failing)).rejects.toThrow(/CORS/);
     await expect(fetchContractJson(RAW, respond('<html>'))).rejects.toThrow(/not JSON/);
+  });
+});
+
+describe('packages of contracts with code', () => {
+  const manifest = { modules: [], methods: [], predicates: [], capabilities: [] };
+  const files: Record<string, unknown> = { 'contract.json': { documentSchemas: {} }, 'manifest.json': manifest, 'interface.json': { methods: [] } };
+  const host = (has: Record<string, unknown>, missing = () => new Response('', { status: 404 })) =>
+    (async (url: string) => {
+      const file = has[new URL(url).pathname.split('/').pop()!];
+      return file ? new Response(JSON.stringify(file)) : missing();
+    }) as unknown as typeof fetch;
+
+  it('should read the files beside a linked contract.json or manifest.json', async () => {
+    const pkg = { contract: files['contract.json'], manifest, interface: files['interface.json'], build: undefined };
+    await expect(fetchContractOrPackage('https://x.test/poll/contract.json', host(files))).resolves.toEqual(pkg);
+    await expect(fetchContractOrPackage('https://x.test/poll/manifest.json', host(files))).resolves.toEqual(pkg);
+    expect(fileLabel('https://x.test/poll/contract.json')).toBe('poll');
+  });
+
+  it('should read a contract.json without a manifest as an ordinary contract', async () => {
+    const alone = { 'contract.json': files['contract.json'] };
+    await expect(fetchContractOrPackage('https://x.test/contract.json', host(alone))).resolves.toEqual({ documentSchemas: {} });
+    const page = () => new Response('<html>');
+    await expect(fetchContractOrPackage('https://x.test/contract.json', host(alone, page))).resolves.toEqual({ documentSchemas: {} });
+  });
+
+  it('should not pass off a package it could only read in part as a contract without code', async () => {
+    const broken = () => new Response('', { status: 503 });
+    await expect(fetchContractOrPackage('https://x.test/contract.json', host({ 'contract.json': {} }, broken))).rejects.toThrow(/HTTP 503/);
+  });
+
+  it('should put picked files together', () => {
+    const picked = Object.entries(files).map(([name, value]) => ({ name, text: JSON.stringify(value) }));
+    expect(contractFromFiles([...picked, { name: 'a.wasm', text: 'x' }])).toMatchObject({ manifest });
+    expect(contractFromFiles([picked[0]])).toEqual({ documentSchemas: {} });
+    expect(() => contractFromFiles([picked[0], picked[2]])).toThrow(/manifest\.json/);
+    expect(() => contractFromFiles([{ name: 'c.json', text: '{' }])).toThrow(/c\.json is not JSON/);
   });
 });

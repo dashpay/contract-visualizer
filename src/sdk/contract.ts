@@ -8,7 +8,8 @@
 
 import type { AppConfig } from '../config';
 import { exampleKey, findExample } from '../examples';
-import { fetchContractJson, urlFromSource } from '../urlSource';
+import { fetchContractOrPackage, urlFromSource } from '../urlSource';
+import { fetchCode } from './code';
 import { modelFromPastedJson } from '../model/introspect';
 import { withRelationships } from '../model/relationships';
 import type { ContractModel } from '../model/types';
@@ -16,7 +17,7 @@ import type { ContractModel } from '../model/types';
 /** The contract's JSON form, as fetched, linked or bundled. */
 export async function loadContractJson(config: AppConfig): Promise<unknown> {
   const url = urlFromSource(config.contractId);
-  if (url) return fetchContractJson(url);
+  if (url) return fetchContractOrPackage(url);
 
   const key = exampleKey(config.contractId);
   if (key) {
@@ -51,7 +52,8 @@ export async function loadContractJson(config: AppConfig): Promise<unknown> {
   if (!json.documentSchemas) json.documentSchemas = contract.schemas;
   if (typeof json.id !== 'string') json.id = String(contract.id);
   if (typeof json.ownerId !== 'string') json.ownerId = String(contract.ownerId);
-  return json;
+  const code = await fetchCode(sdk, config.contractId);
+  return code ? { contract: json, ...code } : json;
 }
 
 export async function loadContractModel(config: AppConfig): Promise<ContractModel> {

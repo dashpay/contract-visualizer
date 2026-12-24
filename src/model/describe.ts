@@ -127,7 +127,18 @@ export function documentTypeChips(entity: Entity): Chip[] {
   if (c.creationRestrictionMode === 1) {
     out.push({ text: 'owner creates', detail: 'creationRestrictionMode 1: only the contract owner may create documents.', tone: 'access', href: kw('ownership-and-trading', 'creationrestrictionmode') });
   } else if (c.creationRestrictionMode === 2) {
-    out.push({ text: 'no creates', detail: 'creationRestrictionMode 2: nobody may create documents (system-created only).', tone: 'access', href: kw('ownership-and-trading', 'creationrestrictionmode') });
+    out.push(
+      entity.code?.creates
+        ? { text: 'code creates', detail: "creationRestrictionMode 2: only the contract's own code creates documents.", tone: 'access', href: kw('ownership-and-trading', 'creationrestrictionmode') }
+        : { text: 'no creates', detail: 'creationRestrictionMode 2: nobody may create documents (system-created only).', tone: 'access', href: kw('ownership-and-trading', 'creationrestrictionmode') },
+    );
+  }
+  for (const g of entity.code?.guards ?? []) {
+    out.push({
+      text: `code judges ${g.actions.join(', ')}`,
+      detail: `The predicate ${g.export} of the module ${g.module} decides whether a user may ${g.actions.join(', ')} a document. The writer pays for it, up to ${compactNumber(g.maxUnits)} units.`,
+      tone: 'access',
+    });
   }
   if (c.transferable === 1) {
     out.push({ text: 'transferable', detail: 'An owner may give a document to another identity.', tone: 'access', href: kw('ownership-and-trading', 'transferable') });

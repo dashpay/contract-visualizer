@@ -1,4 +1,6 @@
-// Bundled example contracts. They render offline and each one passes the
+// Bundled example contracts. They render offline. The contracts with code are
+// what `cargo dash-contract build` wrote, which holds them to the rules of
+// protocol version 17. Each other one passes the
 // protocol version 14 contract parser as @dashevo/evo-sdk 5.0 compiles it
 // (DataContract.fromJSON with full validation). The SDK is built without
 // dpp's `validation` feature, so the document meta-schema, and the parser
@@ -13,13 +15,16 @@ import appConnect from './app-connect.json';
 import keywordSearch from './keyword-search.json';
 import withdrawals from './withdrawals.json';
 import dashQa from './dash-qa.json';
+import scoreBoard from './score-board.json';
+import counter from './counter.json';
 
 export interface Example {
   key: string;
   title: string;
   /** What the example is good for seeing. */
   summary: string;
-  group: 'Protocol 14 features' | 'System contracts' | 'Other';
+  group: 'Contracts with code' | 'Protocol 14 features' | 'System contracts' | 'Other';
+  /** The contract's JSON, or for one with code the files of its built package in one object. */
   contract: Record<string, unknown>;
   /** A system contract: the same id exists on every network that runs it. */
   system?: boolean;
@@ -50,6 +55,21 @@ export const EXAMPLES: Example[] = [
       'Index-only document types from the Drive test suite (a Yappr-style feed): terminals, preallocated trees, skipIfAbsent, count / sum / ranked indexes and a time-range window.',
     group: 'Protocol 14 features',
     contract: yapprLikes,
+  },
+  {
+    key: 'score-board',
+    title: 'Score board (contract with code)',
+    summary:
+      'The example contract of the DashVM SDK: two WebAssembly modules that call each other, methods with typed arguments, documents only the code creates, and a predicate that judges what users write.',
+    group: 'Contracts with code',
+    contract: scoreBoard,
+  },
+  {
+    key: 'counter',
+    title: 'Counter (contract with code)',
+    summary: 'What `cargo dash-contract new` starts with: one module, two methods and one document that only the code writes.',
+    group: 'Contracts with code',
+    contract: counter,
   },
   {
     key: 'dpns',

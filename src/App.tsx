@@ -8,7 +8,7 @@ import { withRelationships } from './model/relationships';
 import type { ContractModel } from './model/types';
 import { DEFAULT_FILTERS, toEdges, toNodes, type DiagramNode, type Filters } from './flow/diagramToFlow';
 import { layoutNodes } from './flow/layout';
-import { SelectionContext, type Selection } from './flow/selection';
+import { SelectionContext, selectCode, type Selection } from './flow/selection';
 import { Canvas } from './flow/Canvas';
 import { Toolbar } from './components/Toolbar';
 import { InspectorPanel } from './components/InspectorPanel';
@@ -264,6 +264,12 @@ export default function App() {
   const onSelectChange = useCallback(
     (c: Change) => {
       const d = diffRef.current;
+      if (d?.merged.code && c.scope === 'code' && c.target && c.node) {
+        setSelection(selectCode(d.merged.code, c.target));
+        const id = c.node;
+        setFocus((f) => ({ id, n: (f?.n ?? 0) + 1 }));
+        return;
+      }
       if (!d || !c.entity) {
         setSelection(null);
         return;
@@ -344,9 +350,9 @@ export default function App() {
   }, []);
 
   const applyPaste = useCallback(
-    (jsonText: string) => {
+    (read: () => unknown) => {
       try {
-        const parsed = JSON.parse(jsonText);
+        const parsed = read();
         const m = withRelationships(modelFromPastedJson(parsed));
         setPasteOpen(false);
         setPasteError(undefined);
@@ -403,6 +409,7 @@ export default function App() {
       declared: rels.filter((r) => r.kind === 'declared').length,
       inferred: rels.filter((r) => r.kind === 'inferred').length,
       platform: rels.filter((r) => r.to.startsWith('platform:')).length,
+      modules: model?.code?.modules.length ?? 0,
       records: model ? (moderationOverview(model)?.types.filter((t) => t.keepsRecord).length ?? 0) : 0,
     };
   }, [model]);

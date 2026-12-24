@@ -26,7 +26,7 @@ export async function layoutNodes<N extends Node>(nodes: N[], edges: Edge[]): Pr
     children: nodes.map((n) => ({
       id: n.id,
       width: n.measured?.width ?? n.width ?? NODE_WIDTH,
-      height: n.measured?.height ?? n.height ?? 120,
+      height: n.measured?.height ?? n.initialHeight ?? 120,
     })),
     edges: edges
       .filter((e) => e.source !== e.target)

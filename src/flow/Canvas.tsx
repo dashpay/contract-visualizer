@@ -6,7 +6,6 @@ import {
   Panel,
   ReactFlow,
   ReactFlowProvider,
-  useNodesInitialized,
   useReactFlow,
   type Edge,
   type EdgeMouseHandler,
@@ -16,13 +15,14 @@ import '@xyflow/react/dist/style.css';
 import { EntityNode } from './EntityNode';
 import { ExternalNode } from './ExternalNode';
 import { RecordNode } from './RecordNode';
+import { CodeNode, ModuleNode } from './CodeNodes';
 import { kindColor, type DiagramNode, type Filters } from './diagramToFlow';
 import { exportDiagram } from './exportImage';
-import { useSelect } from './selection';
+import { useSelect, type Selection } from './selection';
 import { REF_KIND_LABEL, type RefKind } from '../model/describe';
 import type { Relationship } from '../model/types';
 
-const nodeTypes = { entity: EntityNode, external: ExternalNode, record: RecordNode };
+const nodeTypes = { entity: EntityNode, external: ExternalNode, record: RecordNode, code: CodeNode, module: ModuleNode };
 
 interface Props {
   nodes: DiagramNode[];
@@ -34,7 +34,7 @@ interface Props {
   exportName: string;
   filters: Filters;
   onFilters: (f: Filters) => void;
-  counts: { declared: number; inferred: number; platform: number; records: number };
+  counts: { declared: number; inferred: number; platform: number; records: number; modules: number };
   /** Compare mode: show the diff legend. */
   compare?: boolean;
   /** Center the view on this node; `n` changes on every request. */
@@ -79,6 +79,12 @@ function Legend({ filters, onFilters, counts, compare }: Pick<Props, 'filters' |
             moderator removal record
           </span>
         )}
+        {counts.modules > 0 && (
+          <span className="cv-legend-kind">
+            <span className="cv-legend-swatch" style={{ background: 'var(--code)' }} />
+            contract code
+          </span>
+        )}
       </div>
       <div className="cv-legend-filters">
         <label>
@@ -99,6 +105,12 @@ function Legend({ filters, onFilters, counts, compare }: Pick<Props, 'filters' |
             removal records ({counts.records})
           </label>
         )}
+        {counts.modules > 0 && (
+          <label>
+            <input type="checkbox" checked={filters.code} onChange={(e) => onFilters({ ...filters, code: e.target.checked })} />
+            code ({counts.modules} module{counts.modules === 1 ? '' : 's'})
+          </label>
+        )}
       </div>
     </div>
   );
@@ -106,7 +118,8 @@ function Legend({ filters, onFilters, counts, compare }: Pick<Props, 'filters' |
 
 function CanvasInner({ nodes, edges, onNodesChange, onRelayout, layoutKey, exportName, filters, onFilters, counts, compare, focus }: Props) {
   const select = useSelect();
-  const initialized = useNodesInitialized();
+  // The sizes React Flow measured, once they reached the nodes the layout reads.
+  const measured = nodes.length > 0 && nodes.every((n) => n.measured?.height !== undefined);
   const { fitView } = useReactFlow();
   const measuredFor = useRef<number | null>(null);
   const [fitPending, setFitPending] = useState(false);
@@ -118,10 +131,10 @@ function CanvasInner({ nodes, edges, onNodesChange, onRelayout, layoutKey, expor
   // First paint uses estimated heights; once React Flow has measured the
   // nodes, lay out again with the real sizes.
   useEffect(() => {
-    if (!initialized || measuredFor.current === layoutKey) return;
+    if (!measured || measuredFor.current === layoutKey) return;
     measuredFor.current = layoutKey;
     relayoutAndFit();
-  }, [initialized, layoutKey, relayoutAndFit]);
+  }, [measured, layoutKey, relayoutAndFit]);
 
   // Fit once the laid-out positions have reached React Flow (its store syncs
   // from props in its own effects, which run before this parent effect).
@@ -137,8 +150,9 @@ function CanvasInner({ nodes, edges, onNodesChange, onRelayout, layoutKey, expor
 
   const onEdgeClick = useCallback<EdgeMouseHandler<Edge>>(
     (_event, edge) => {
-      const rel = (edge.data as { relationship?: Relationship } | undefined)?.relationship;
-      if (rel) select({ kind: 'relationship', relationship: rel });
+      const data = edge.data as { relationship?: Relationship; selection?: Selection } | undefined;
+      if (data?.relationship) select({ kind: 'relationship', relationship: data.relationship });
+      else if (data?.selection) select(data.selection);
     },
     [select],
   );

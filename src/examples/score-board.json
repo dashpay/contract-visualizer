@@ -1,0 +1,609 @@
+{
+  "contract": {
+    "documentSchemas": {
+      "comment": {
+        "type": "object",
+        "properties": {
+          "score": {
+            "type": "array",
+            "byteArray": true,
+            "minItems": 32,
+            "maxItems": 32,
+            "contentMediaType": "application/x.dash.dpp.identifier",
+            "position": 0,
+            "refersTo": {
+              "type": "permanentDocument",
+              "documentType": "score"
+            }
+          },
+          "text": {
+            "type": "string",
+            "position": 1,
+            "minLength": 1,
+            "maxLength": 280
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "score",
+          "text",
+          "$createdAt"
+        ],
+        "indices": [
+          {
+            "name": "byScore",
+            "properties": [
+              {
+                "score": "asc"
+              },
+              {
+                "$createdAt": "asc"
+              }
+            ]
+          }
+        ],
+        "immutable": [
+          "score"
+        ]
+      },
+      "score": {
+        "type": "object",
+        "properties": {
+          "class": {
+            "type": "string",
+            "position": 0,
+            "minLength": 1,
+            "maxLength": 63
+          },
+          "points": {
+            "type": "i64",
+            "position": 1,
+            "minimum": 0,
+            "maximum": 1000000
+          },
+          "player": {
+            "type": "array",
+            "byteArray": true,
+            "minItems": 32,
+            "maxItems": 32,
+            "contentMediaType": "application/x.dash.dpp.identifier",
+            "position": 2
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "class",
+          "points",
+          "player"
+        ],
+        "indices": [
+          {
+            "name": "byClass",
+            "properties": [
+              {
+                "class": "asc"
+              }
+            ],
+            "countable": true,
+            "summable": "points"
+          },
+          {
+            "name": "byPlayer",
+            "properties": [
+              {
+                "player": "asc"
+              },
+              {
+                "class": "asc"
+              }
+            ],
+            "unique": true
+          }
+        ],
+        "canBeDeleted": false,
+        "creationRestrictionMode": 2,
+        "immutable": [
+          "player"
+        ]
+      },
+      "settings": {
+        "type": "object",
+        "properties": {
+          "maxPoints": {
+            "type": "i64",
+            "position": 0,
+            "minimum": 1,
+            "maximum": 1000000
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "maxPoints"
+        ],
+        "creationRestrictionMode": 2
+      }
+    },
+    "$formatVersion": "1"
+  },
+  "manifest": {
+    "$formatVersion": "0",
+    "abiVersion": 1,
+    "modules": [
+      {
+        "name": "points",
+        "codeHash": "7jLyMCDN/ahSr14xDJ/txDgjuE3ARmxm+r/EtkoMTao=",
+        "exports": [
+          "add_points"
+        ],
+        "dependencies": []
+      },
+      {
+        "name": "scores",
+        "codeHash": "1uIcCzSR3WCL46jgZ/5AawDrj+xgwpOpyv1ZKWjfmj0=",
+        "exports": [],
+        "dependencies": [
+          "points"
+        ]
+      }
+    ],
+    "methods": [
+      {
+        "name": "score.add",
+        "module": "scores",
+        "export": "score.add",
+        "callers": {
+          "identities": true,
+          "contracts": true,
+          "jobs": true
+        },
+        "deposits": {
+          "credits": false,
+          "tokens": "none",
+          "bucket": "main"
+        },
+        "whileFrozen": false
+      },
+      {
+        "name": "score.addPair",
+        "module": "scores",
+        "export": "score.addPair",
+        "callers": {
+          "identities": true,
+          "contracts": true,
+          "jobs": true
+        },
+        "deposits": {
+          "credits": false,
+          "tokens": "none",
+          "bucket": "main"
+        },
+        "whileFrozen": false
+      },
+      {
+        "name": "score.combined",
+        "module": "scores",
+        "export": "score.combined",
+        "callers": {
+          "identities": true,
+          "contracts": true,
+          "jobs": true
+        },
+        "deposits": {
+          "credits": false,
+          "tokens": "none",
+          "bucket": "main"
+        },
+        "whileFrozen": false
+      },
+      {
+        "name": "score.create",
+        "module": "scores",
+        "export": "score.create",
+        "callers": {
+          "identities": true,
+          "contracts": true,
+          "jobs": true
+        },
+        "deposits": {
+          "credits": false,
+          "tokens": "none",
+          "bucket": "main"
+        },
+        "whileFrozen": false
+      },
+      {
+        "name": "score.high",
+        "module": "scores",
+        "export": "score.high",
+        "callers": {
+          "identities": true,
+          "contracts": true,
+          "jobs": true
+        },
+        "deposits": {
+          "credits": false,
+          "tokens": "none",
+          "bucket": "main"
+        },
+        "whileFrozen": false
+      },
+      {
+        "name": "score.total",
+        "module": "scores",
+        "export": "score.total",
+        "callers": {
+          "identities": true,
+          "contracts": true,
+          "jobs": true
+        },
+        "deposits": {
+          "credits": false,
+          "tokens": "none",
+          "bucket": "main"
+        },
+        "whileFrozen": false
+      },
+      {
+        "name": "settings.setMaxPoints",
+        "module": "scores",
+        "export": "settings.setMaxPoints",
+        "callers": {
+          "identities": true,
+          "contracts": true,
+          "jobs": true
+        },
+        "deposits": {
+          "credits": false,
+          "tokens": "none",
+          "bucket": "main"
+        },
+        "whileFrozen": false
+      }
+    ],
+    "predicates": [
+      {
+        "documentType": "comment",
+        "action": "create",
+        "module": "scores",
+        "export": "polite",
+        "maxUnits": 500000
+      },
+      {
+        "documentType": "comment",
+        "action": "replace",
+        "module": "scores",
+        "export": "polite",
+        "maxUnits": 500000
+      }
+    ],
+    "capabilities": [
+      "readDocuments",
+      "writeDocuments",
+      "callContracts"
+    ],
+    "policy": {
+      "update": "owner",
+      "noticeMs": 0,
+      "receipts": "keep",
+      "deposits": {
+        "credits": false,
+        "tokens": "none",
+        "bucket": "main"
+      }
+    }
+  },
+  "interface": {
+    "name": "score-board",
+    "methods": [
+      {
+        "name": "add_points",
+        "method": null,
+        "arguments": [
+          {
+            "name": "current",
+            "ty": {
+              "integer": {
+                "signed": true,
+                "bits": 64
+              }
+            }
+          },
+          {
+            "name": "delta",
+            "ty": {
+              "integer": {
+                "signed": true,
+                "bits": 64
+              }
+            }
+          },
+          {
+            "name": "limit",
+            "ty": {
+              "integer": {
+                "signed": true,
+                "bits": 64
+              }
+            }
+          }
+        ],
+        "returns": {
+          "integer": {
+            "signed": true,
+            "bits": 64
+          }
+        },
+        "readOnly": true
+      },
+      {
+        "name": "score.add",
+        "method": {
+          "callers": {
+            "identities": true,
+            "contracts": true,
+            "jobs": true
+          },
+          "deposits": {
+            "credits": false,
+            "tokens": "none",
+            "bucket": "main"
+          },
+          "whileFrozen": false
+        },
+        "arguments": [
+          {
+            "name": "id",
+            "ty": "identifier"
+          },
+          {
+            "name": "delta",
+            "ty": {
+              "integer": {
+                "signed": true,
+                "bits": 64
+              }
+            }
+          }
+        ],
+        "returns": "nothing",
+        "readOnly": false
+      },
+      {
+        "name": "score.addPair",
+        "method": {
+          "callers": {
+            "identities": true,
+            "contracts": true,
+            "jobs": true
+          },
+          "deposits": {
+            "credits": false,
+            "tokens": "none",
+            "bucket": "main"
+          },
+          "whileFrozen": false
+        },
+        "arguments": [
+          {
+            "name": "first",
+            "ty": "identifier"
+          },
+          {
+            "name": "second",
+            "ty": "identifier"
+          }
+        ],
+        "returns": "nothing",
+        "readOnly": false
+      },
+      {
+        "name": "score.combined",
+        "method": {
+          "callers": {
+            "identities": true,
+            "contracts": true,
+            "jobs": true
+          },
+          "deposits": {
+            "credits": false,
+            "tokens": "none",
+            "bucket": "main"
+          },
+          "whileFrozen": false
+        },
+        "arguments": [
+          {
+            "name": "other",
+            "ty": "identifier"
+          },
+          {
+            "name": "class",
+            "ty": "text"
+          }
+        ],
+        "returns": {
+          "object": {
+            "name": "CountAndSum",
+            "fields": [
+              {
+                "name": "count",
+                "ty": {
+                  "integer": {
+                    "signed": false,
+                    "bits": 64
+                  }
+                },
+                "options": []
+              },
+              {
+                "name": "sum",
+                "ty": {
+                  "integer": {
+                    "signed": true,
+                    "bits": 128
+                  }
+                },
+                "options": []
+              }
+            ]
+          }
+        },
+        "readOnly": false
+      },
+      {
+        "name": "score.create",
+        "method": {
+          "callers": {
+            "identities": true,
+            "contracts": true,
+            "jobs": true
+          },
+          "deposits": {
+            "credits": false,
+            "tokens": "none",
+            "bucket": "main"
+          },
+          "whileFrozen": false
+        },
+        "arguments": [
+          {
+            "name": "class",
+            "ty": "text"
+          },
+          {
+            "name": "points",
+            "ty": {
+              "integer": {
+                "signed": true,
+                "bits": 64
+              }
+            }
+          }
+        ],
+        "returns": "identifier",
+        "readOnly": false
+      },
+      {
+        "name": "score.high",
+        "method": {
+          "callers": {
+            "identities": true,
+            "contracts": true,
+            "jobs": true
+          },
+          "deposits": {
+            "credits": false,
+            "tokens": "none",
+            "bucket": "main"
+          },
+          "whileFrozen": false
+        },
+        "arguments": [
+          {
+            "name": "player",
+            "ty": "identifier"
+          }
+        ],
+        "returns": {
+          "list": "identifier"
+        },
+        "readOnly": true
+      },
+      {
+        "name": "score.total",
+        "method": {
+          "callers": {
+            "identities": true,
+            "contracts": true,
+            "jobs": true
+          },
+          "deposits": {
+            "credits": false,
+            "tokens": "none",
+            "bucket": "main"
+          },
+          "whileFrozen": false
+        },
+        "arguments": [
+          {
+            "name": "class",
+            "ty": "text"
+          }
+        ],
+        "returns": {
+          "object": {
+            "name": "CountAndSum",
+            "fields": [
+              {
+                "name": "count",
+                "ty": {
+                  "integer": {
+                    "signed": false,
+                    "bits": 64
+                  }
+                },
+                "options": []
+              },
+              {
+                "name": "sum",
+                "ty": {
+                  "integer": {
+                    "signed": true,
+                    "bits": 128
+                  }
+                },
+                "options": []
+              }
+            ]
+          }
+        },
+        "readOnly": true
+      },
+      {
+        "name": "settings.setMaxPoints",
+        "method": {
+          "callers": {
+            "identities": true,
+            "contracts": true,
+            "jobs": true
+          },
+          "deposits": {
+            "credits": false,
+            "tokens": "none",
+            "bucket": "main"
+          },
+          "whileFrozen": false
+        },
+        "arguments": [
+          {
+            "name": "max_points",
+            "ty": {
+              "integer": {
+                "signed": true,
+                "bits": 64
+              }
+            }
+          }
+        ],
+        "returns": "nothing",
+        "readOnly": false
+      }
+    ]
+  },
+  "build": {
+    "protocolVersion": 17,
+    "manifestHash": "WyDJ3VW0xGvhM8O8bstEhZyZRtbkmZJGCoFKPb8OJ2c=",
+    "modules": {
+      "points": {
+        "hash": "7jLyMCDN/ahSr14xDJ/txDgjuE3ARmxm+r/EtkoMTao=",
+        "bytes": 37595,
+        "operators": 14080
+      },
+      "scores": {
+        "hash": "1uIcCzSR3WCL46jgZ/5AawDrj+xgwpOpyv1ZKWjfmj0=",
+        "bytes": 103390,
+        "operators": 39927
+      }
+    }
+  }
+}

@@ -4,6 +4,7 @@ import { modelFromPastedJson } from '../model/introspect';
 import { withRelationships } from '../model/relationships';
 import charters from '../examples/moderation-charters.json';
 import marketplace from '../examples/marketplace.json';
+import scoreBoard from '../examples/score-board.json';
 import type { Relationship } from '../model/types';
 
 const model = withRelationships(modelFromPastedJson(charters));
@@ -43,6 +44,28 @@ describe('toEdges / toNodes', () => {
     const first = edges[0].id;
     expect(toEdges(model, 'uml', new Set([first]), DEFAULT_FILTERS).some((e) => e.id === first)).toBe(false);
     expect(toEdges(model, 'uml', new Set(), { ...DEFAULT_FILTERS, inferred: false }).every((e) => !e.id.startsWith('inf:'))).toBe(true);
+  });
+});
+
+describe('contracts with code', () => {
+  const m = withRelationships(modelFromPastedJson(scoreBoard));
+  const all = toEdges(m, 'uml', new Set(), DEFAULT_FILTERS);
+  const ends = (id: string) => all.filter((e) => e.id.startsWith(id)).map((e) => `${e.source} -> ${e.target}`);
+
+  it('should draw the code, its modules and what they do', () => {
+    expect(toNodes(m, 'uml', all).map((n) => n.id)).toEqual(['code:', 'module:points', 'module:scores', 'comment', 'score', 'settings']);
+    expect(ends('code:calls:')).toEqual(['module:scores -> module:points']);
+    expect(ends('code:predicate:')).toEqual(['module:scores -> comment']);
+    expect(ends('code:creates:')).toEqual(['code: -> score', 'code: -> settings']);
+    // points hangs off scores, which calls it.
+    expect(ends('code:module:')).toEqual(['code: -> module:scores']);
+  });
+
+  it('should leave the document types when the code is hidden', () => {
+    const filters = { ...DEFAULT_FILTERS, code: false };
+    const edges = toEdges(m, 'uml', new Set(), filters);
+    expect(edges.every((e) => !e.id.startsWith('code:'))).toBe(true);
+    expect(toNodes(m, 'uml', edges, undefined, filters).map((n) => n.id)).toEqual(['comment', 'score', 'settings']);
   });
 });
 

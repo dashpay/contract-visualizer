@@ -15,6 +15,9 @@ interface Props {
   onExit: () => void;
 }
 
+/** The group of the code's changes; no document type name has a space. */
+const CODE_GROUP = 'contract code';
+
 const MARK = { added: '+', removed: '−', changed: '~' } as const;
 
 export function formatValue(v: unknown): string {
@@ -82,6 +85,7 @@ export function ChangeBody({ change }: { change: Change }) {
           ))}
         </div>
       )}
+      {change.note && <div className="cv-refusal cv-refusal-check">{change.note}</div>}
       {change.refusals.map((r, i) => (
         <RefusalLine key={i} r={r} />
       ))}
@@ -98,11 +102,11 @@ export function ChangesPanel({ diff, baseLabel, headLabel, pr, onlyChanged, onOn
     const shown = diff.changes.filter((c) => !refusedOnly || c.refusals.some((r) => r.severity === 'refused'));
     const byGroup = new Map<string, Change[]>();
     for (const c of shown) {
-      const g = c.entity ?? 'contract';
+      const g = c.scope === 'code' ? CODE_GROUP : (c.entity ?? 'contract');
       if (!byGroup.has(g)) byGroup.set(g, []);
       byGroup.get(g)!.push(c);
     }
-    const order = ['contract', ...diff.merged.entities.map((e) => e.name)];
+    const order = ['contract', CODE_GROUP, ...diff.merged.entities.map((e) => e.name)];
     return [...byGroup.entries()].sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0]));
   }, [diff, refusedOnly]);
 

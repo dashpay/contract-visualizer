@@ -4,6 +4,7 @@
 // (updateRules.ts). Also builds the union of both models, which the canvas
 // draws with each element coloured by its status.
 
+import { diffCode } from './codeDiff';
 import { modelFromPastedJson } from './introspect';
 import { withRelationships } from './relationships';
 import {
@@ -36,7 +37,7 @@ export interface KeyChange {
 export interface Change {
   id: string;
   kind: ChangeKind;
-  scope: 'contract' | 'type' | 'field' | 'index' | 'rule';
+  scope: 'contract' | 'type' | 'field' | 'index' | 'rule' | 'code';
   entity?: string;
   /** Field path, index name, rule name, or the contract-level key. */
   target?: string;
@@ -45,6 +46,10 @@ export interface Change {
   refusals: Refusal[];
   before?: unknown;
   after?: unknown;
+  /** What the change means for those who use the contract, when it is not the platform that refuses it. */
+  note?: string;
+  /** The canvas node of a change of the code. */
+  node?: string;
 }
 
 /** Element keys: `${entity}` for a type, `${entity}::${path|name}` for its parts. */
@@ -54,6 +59,8 @@ export interface DiffStatus {
   indices: Record<string, ChangeKind>;
   rules: Record<string, ChangeKind>;
   relationships: Record<string, ChangeKind>;
+  /** Parts of the contract's code, by the keys of codeDiff.ts. */
+  code: Record<string, ChangeKind>;
   /** Element keys (same shapes, prefixed 'type:', 'field:', 'index:', 'rule:') with a 'refused' finding. */
   refused: Set<string>;
 }
@@ -312,7 +319,7 @@ function contractChange(base: ContractModel, head: ContractModel, typesChanged: 
 /** Diff two parsed models. */
 export function diffModels(base: ContractModel, head: ContractModel): ContractDiff {
   const changes: Change[] = [];
-  const status: DiffStatus = { entities: {}, fields: {}, indices: {}, rules: {}, relationships: {}, refused: new Set() };
+  const status: DiffStatus = { entities: {}, fields: {}, indices: {}, rules: {}, relationships: {}, code: {}, refused: new Set() };
 
   const baseTypes = new Map(base.entities.map((e) => [e.name, e]));
   const headTypes = new Map(head.entities.map((e) => [e.name, e]));
@@ -355,6 +362,10 @@ export function diffModels(base: ContractModel, head: ContractModel): ContractDi
 
   changes.unshift(...contractChange(base, head, changes.length > 0));
 
+  const code = diffCode(base.code, head.code);
+  changes.push(...code.changes);
+  status.code = code.status;
+
   // Relationships, by id (declared ones carry field, target and operand).
   const baseRels = new Map(base.relationships.map((r) => [r.id, r]));
   const headRels = new Set(head.relationships.map((r) => r.id));
@@ -378,7 +389,7 @@ export function diffModels(base: ContractModel, head: ContractModel): ContractDi
   return {
     base,
     head,
-    merged: { ...head, entities, externals: [...externals.values()], relationships: [...head.relationships, ...removedRels] },
+    merged: { ...head, code: code.merged, entities, externals: [...externals.values()], relationships: [...head.relationships, ...removedRels] },
     changes,
     status,
     summary: {

@@ -7,6 +7,7 @@ them, on a pan/zoom canvas.
 
 - **Read-only.** Queries are proof-verified via the [Evo SDK](https://www.npmjs.com/package/@dashevo/evo-sdk) (trusted mode). No wallet, no writes.
 - **Protocol version 14 aware.** Reads the full Platform 5.0 contract language: declared references (`refersTo`), typed arrays, `ttl`, `immutable`, `propertyConstraints`, action fees, moderation, ranked, time-range and integer-range indexes, index-only types and the rest. See [What the diagram shows](#what-the-diagram-shows).
+- **Contracts with code.** From protocol version 17 a contract can have WebAssembly modules (DashVM). Its modules, methods, predicates and capabilities are drawn beside the document types they work on. See [Contracts with code](#contracts-with-code).
 - **Two notations**, toggle any time: **UML** class diagram and **Merise** (conceptual) view.
 - **Static.** Vite + React + TS, WASM inlined → deploys to GitHub Pages with no backend.
 - **Offline-capable.** Paste contract JSON or open a bundled example without any network.
@@ -22,7 +23,7 @@ Then either:
 - open one of the **Examples** (or visit `?example=marketplace`, `?demo=1` for the default);
 - pick a **network**, paste a **contract id**, and click **Load** (a devnet also needs its name, e.g. `moutai`);
 - put a **link to a contract JSON file** in the same box, or open `?url=<link>`: handy for a contract in a pull request that is not registered yet. GitHub page links (`github.com/<owner>/<repo>/blob/<ref>/<path>`) are fetched from `raw.githubusercontent.com`; any other host must allow cross-origin reads; or
-- click **Paste JSON** to diagram a contract (or a bare document-schemas block) locally, handy while authoring a schema before it is registered.
+- click **Paste JSON** to diagram a contract (or a bare document-schemas block) locally, handy while authoring a schema before it is registered. **Open files…** in the same dialog reads files from your disk, such as the JSON files of a built contract package.
 
 ## How relationships work
 
@@ -62,6 +63,41 @@ Every keyword links to its chapter of [The Dash Platform Book](https://dashpay.g
 - **Indexes**: fields in order plus chips for `contested`, `count`, `Σ x`, `range`, `top-K count/sum/avg` (ranked), `window 1d/1h` (`timeRange`), `bands 100/100` (`integerRange`), `→ $ownerId` (`terminal`), `prealloc`, `skip absent`, `outlives delete`, `via ref` (a value read from a referenced document), `no nulls`.
 - **Property constraints** get their own compartment, rendered as formulas: `rewardSplit.leader + rewardSplit.equal + rewardSplit.actions = 100`.
 - **Contract metadata** (top-left): id, owner, version, timestamps, keywords, description, config, **moderation** (lists, who moderates, election windows, moderated types), `schemaDefs`, and every type's chips.
+
+## Contracts with code
+
+From protocol version 17 a data contract can have code: WebAssembly modules that every validator
+runs ([dashpay/platform#7422](https://github.com/dashpay/platform/pull/7422), not released yet).
+The diagram adds:
+
+- **The contract's code** (`«smart contract»`): what it may ask the network for (its capabilities;
+  anything else is refused), who may replace the version, the notice it promises, its receipts and
+  what it takes in. For a deployed contract also which version is shown, whether it is active,
+  frozen or wiped, the credits in each bucket and the scheduled calls.
+- **One card for each module** (`«code module»`): its size and hash, its **methods** with their
+  arguments, what they return, who may call them and what a call may hand them, the functions
+  **for other modules**, and its **predicates**.
+- **Edges**: `calls` between modules, `judges create, replace` from a predicate to the document
+  type whose writes it decides on, and `only code creates` to each type with
+  `creationRestrictionMode: 2`. Such types also carry the chips `code creates` and `code judges …`.
+
+The manifest does not say which module writes which document type, so the diagram does not either.
+
+Where the code comes from:
+
+| Source | What it shows |
+|---|---|
+| A package that `cargo dash-contract build` wrote | Everything. Open `contract.json`, `manifest.json`, `interface.json` and `build.json` together with **Open files…**, or give a link to its `contract.json` or `manifest.json`: the others are read from beside it |
+| One JSON object `{ contract, manifest, interface, build }` | The same, with the content of those files |
+| `manifest.json` alone, or what `cargo dash-contract inspect` prints | The code without the document types |
+| A registered contract id | The version that runs (or the one that waits, when none runs yet), its buckets and scheduled calls. A node does not know the arguments of a method, so only names are shown. This needs an `@dashevo/evo-sdk` with `smartContracts`, which is not released yet; until then a contract from the network shows without its code |
+
+**Compare** also covers the code: methods, functions, predicates and modules that were added,
+removed or changed, and the capabilities and policy. A removed or changed method says that the
+contracts and scheduled calls that use it will fail.
+
+The integer types these contracts use (`u32`, `i64`, …) need protocol version 17, so **GroveDB layout**
+and **Cost** say that they are not available for such a type until the pinned SDK knows them.
 
 ## How a document type is stored (GroveDB layout)
 
@@ -148,7 +184,8 @@ and a file (which usually leaves defaults out) compare equal.
 
 ## Examples
 
-Bundled, offline, and each one passes the protocol version 14 contract parser as
+Bundled and offline. The two contracts with code are what `cargo dash-contract build` wrote, which
+holds them to the rules of protocol version 17. Each other one passes the protocol version 14 contract parser as
 `@dashevo/evo-sdk` compiles it (`DataContract.fromJSON(json, true, 14)`), checked in CI.
 The SDK is built without dpp's `validation` feature, so this does not run the document
 meta-schema or the parser checks gated behind that feature:
@@ -158,6 +195,8 @@ meta-schema or the parser checks gated behind that feature:
 | `marketplace` | An illustrative contract, not registered anywhere, that uses the protocol 14 keywords together |
 | `moderation-charters` | The system contract behind elected moderation: `findBy` through unique indexes, `inList`, `where`, an `anyOf` `ownerRefersTo`, encrypted join requests |
 | `yappr-likes` | Index-only types from the Drive test suite: terminals, preallocated trees, ranked and time-range indexes |
+| `score-board` | A contract with code, the example of the DashVM SDK (`packages/dash-contract-example`): two modules, seven methods, documents only the code creates and a predicate |
+| `counter` | The contract `cargo dash-contract new` starts with |
 | `dpns`, `dashpay`, `app-connect`, `keyword-search`, `withdrawals` | System contracts, as in the platform repo |
 | `dash-qa` | A contract with no declared references, so every edge is inferred |
 
@@ -171,7 +210,7 @@ document types. `-- --write` regenerates them after an SDK bump or a change to a
 - **Drag** entities; pan/zoom; minimap; **re-layout** (elk auto-layout) button.
 - Click any field / index / constraint / entity / edge / external node for details in the inspector.
 - **JSON**: the inspector of a document type, an index or a property ends with its JSON exactly as the contract writes it (an object property with its members), collapsed until opened, with a **Copy** button. In compare mode it is the head's JSON, or the base's for what the head removed, and says which.
-- Legend (bottom) with filters: declared, inferred, platform objects.
+- Legend (bottom) with filters: declared, inferred, platform objects, removal records, code.
 - **Export** the diagram to PNG or SVG.
 - Deep links: `?contract=<id>&network=testnet&view=uml`, `?contract=<id>&network=devnet&devnet=moutai`, `?url=<link to a contract JSON file>`, `?example=<key>` (and `?demo=1`), shareable; the URL updates as you load contracts. For example, a contract file in a pull request: `https://dashpay.github.io/contract-visualizer/?url=https://github.com/<owner>/<repo>/blob/<commit>/contracts/<file>.json`.
 
@@ -217,6 +256,7 @@ src/
   github.ts              # a PR's changed JSON files at merge base and head (GitHub REST API)
   sdk/
     client.ts            # Evo SDK trusted connection, memoised per network
+    code.ts              # a deployed contract's code: manifest, state, buckets and jobs (feature-detected)
     contract.ts          # any source (id, link, example) -> contract JSON -> ContractModel
     local.ts             # the SDK functions that run from a contract's JSON alone
     layout.ts            # documentTypeLayout through the SDK (feature-detected)
@@ -229,6 +269,8 @@ src/
     relationships.ts     # declared + inferred relationships
     constraints.ts       # propertyConstraints -> formulas
     describe.ts          # keyword chips and plain-language descriptions
+    code.ts              # contracts with code: package and manifest -> modules, methods, predicates; descriptions
+    codeDiff.ts          # compare two versions of the code
     diff.ts              # compare two versions: changes, statuses, the union model
     layout.ts            # a document type's GroveDB layout (from the SDK) and its display helpers
     cost.ts              # what a document costs (from the SDK) and its formatting helpers
@@ -240,10 +282,11 @@ src/
     diagramToFlow.ts     # model + view + filters -> React Flow nodes/edges
     layout.ts            # elk layered auto-layout
     EntityNode.tsx       # document type card (UML / Merise rendering)
+    CodeNodes.tsx        # the contract's code and its modules
     ExternalNode.tsx     # identity / key / contract / token / other contract's type
     Canvas.tsx           # React Flow canvas, legend, export/re-layout panel
     selection.ts, exportImage.ts
-  components/            # Toolbar, InspectorPanel, ContractMetaPanel, PasteContractModal,
+  components/            # Toolbar, InspectorPanel, CodeInspector, ContractMetaPanel, PasteContractModal,
                          # CompareModal, ChangesPanel, LayoutPanel, CostPanel, CostLine
   App.tsx, main.tsx, styles.css
 scripts/
