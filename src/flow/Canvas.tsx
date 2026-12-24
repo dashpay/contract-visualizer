@@ -34,7 +34,7 @@ interface Props {
   exportName: string;
   filters: Filters;
   onFilters: (f: Filters) => void;
-  counts: { declared: number; inferred: number; platform: number; records: number; modules: number };
+  counts: { declared: number; inferred: number; platform: number; records: number; modules?: number };
   /** Compare mode: show the diff legend. */
   compare?: boolean;
   /** Center the view on this node; `n` changes on every request. */
@@ -79,7 +79,7 @@ function Legend({ filters, onFilters, counts, compare }: Pick<Props, 'filters' |
             moderator removal record
           </span>
         )}
-        {counts.modules > 0 && (
+        {counts.modules !== undefined && (
           <span className="cv-legend-kind">
             <span className="cv-legend-swatch" style={{ background: 'var(--code)' }} />
             contract code
@@ -105,7 +105,7 @@ function Legend({ filters, onFilters, counts, compare }: Pick<Props, 'filters' |
             removal records ({counts.records})
           </label>
         )}
-        {counts.modules > 0 && (
+        {counts.modules !== undefined && (
           <label>
             <input type="checkbox" checked={filters.code} onChange={(e) => onFilters({ ...filters, code: e.target.checked })} />
             code ({counts.modules} module{counts.modules === 1 ? '' : 's'})

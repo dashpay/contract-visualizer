@@ -3,6 +3,8 @@
 // version 17; with an older one, or on an older network, a contract simply
 // shows without code.
 
+import { RUNTIME } from '../model/code';
+
 const FIRST_PROTOCOL_VERSION = 17;
 /** How many buckets and scheduled calls are read: a node's largest page. The model says when there may be more. */
 const PAGE = 100;
@@ -49,4 +51,18 @@ export async function fetchCode(sdk: object, contractId: string): Promise<{ mani
   const more = [buckets.length === PAGE && 'buckets', Object.keys(jobs).length === PAGE && 'jobs'].filter(Boolean);
   const { manifest, ...rest } = info;
   return { manifest, runtime: { version: shown, state, info: rest, credits, jobs, more } };
+}
+
+/**
+ * A registered contract's JSON with its code, when it has any. The contract is
+ * already read by then, so a query about the code that fails only leaves a notice.
+ */
+export async function withDeployedCode(sdk: object, contractId: string, contract: Json): Promise<Json> {
+  try {
+    const code = await fetchCode(sdk, contractId);
+    return code ? { contract, manifest: code.manifest, [RUNTIME]: code.runtime } : contract;
+  } catch (err) {
+    const reason = err instanceof Error ? err.message : String(err);
+    return { contract, notice: `Could not read whether the contract has code, so none is shown: ${reason}` };
+  }
 }

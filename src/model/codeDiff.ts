@@ -85,9 +85,21 @@ const predicates = (c: ContractCode): Part[] =>
     ),
   );
 
-export function diffCode(base: ContractCode | undefined, head: ContractCode | undefined): { changes: Change[]; status: Status; merged?: ContractCode } {
+export interface CodeDiff {
+  changes: Change[];
+  status: Status;
+  merged?: ContractCode;
+  /** What could not be compared, in sentences: no change there does not mean that it is the same. */
+  uncompared: string[];
+}
+
+/** `baseUnread`: the base may have code that could not be read. */
+export function diffCode(base: ContractCode | undefined, head: ContractCode | undefined, baseUnread = false): CodeDiff {
   const changes: Change[] = [];
   const status: Status = {};
+  // A contract never loses its code, so a head without any only does not say what it is.
+  if (base && !head) return { changes, status, merged: base, uncompared: ['The head does not include the code of the contract, so the code is not compared.'] };
+  if (head && !base && baseUnread) return { changes, status, merged: head, uncompared: ['The code of the base could not be read, so the code is not compared.'] };
 
   for (const parts of [whole, modules, methods, functions, predicates]) {
     const old = new Map((base ? parts(base) : []).map((p) => [p.key, p]));
@@ -116,7 +128,7 @@ export function diffCode(base: ContractCode | undefined, head: ContractCode | un
   }
 
   // Any change at all makes another version, which a final one does not allow.
-  if (changes.length && head && base?.policy.update === 'never') {
+  if (changes.length && base?.policy.update === 'never') {
     let code = changes.find((c) => c.target === 'code');
     if (!code) {
       code = { id: 'code', kind: 'changed', scope: 'code', target: 'code', node: 'code:', title: 'code', keys: [], refusals: [] };
@@ -125,7 +137,15 @@ export function diffCode(base: ContractCode | undefined, head: ContractCode | un
     }
     code.refusals.push(FINAL);
   }
-  return { changes, status, merged: head && base ? mergeCode(base, head, status) : (head ?? base) };
+  const before = new Map((base ? codeMethods(base) : []).map((m) => [m.name, m]));
+  const unknown = (head ? codeMethods(head) : []).filter((m) => {
+    const old = before.get(m.name);
+    return old && !(old.signature && m.signature);
+  }).length;
+  const uncompared = unknown
+    ? [`The arguments and results of ${unknown} method${unknown === 1 ? ' are' : 's are'} not compared, as not both sides know them.`]
+    : [];
+  return { changes, status, merged: head && base ? mergeCode(base, head, status) : head, uncompared };
 }
 
 /** The head's code with what it removed put back, for the canvas to draw as removed. */

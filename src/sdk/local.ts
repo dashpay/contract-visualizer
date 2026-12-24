@@ -19,7 +19,7 @@ export interface LocalSdk {
 
 const PLACEHOLDER_ID = '11111111111111111111111111111111';
 
-/** A built package writes `$contractId` where the contract's id goes once it is created. */
+/** The contract of a built package has no id yet, and writes `$contractId` wherever the id will go. */
 function nameContract(value: unknown): unknown {
   if (value === '$contractId') return PLACEHOLDER_ID;
   if (Array.isArray(value)) return value.map(nameContract);
@@ -34,7 +34,8 @@ function nameContract(value: unknown): unknown {
  */
 export function contractJsonForSdk(input: unknown): Record<string, unknown> {
   const contract = dataContractOf(input);
-  const obj = (contract && typeof contract === 'object' ? nameContract(contract) : {}) as Record<string, unknown>;
+  const written = (contract && typeof contract === 'object' ? contract : {}) as Record<string, unknown>;
+  const obj = typeof written.id === 'string' ? written : (nameContract(written) as Record<string, unknown>);
   const schemas = obj.documentSchemas ?? obj.schemas ?? obj.documents;
   const base: Record<string, unknown> =
     schemas && typeof schemas === 'object' ? { ...obj, documentSchemas: schemas } : { documentSchemas: obj };

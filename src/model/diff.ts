@@ -71,6 +71,8 @@ export interface ContractDiff {
   merged: ContractModel;
   changes: Change[];
   status: DiffStatus;
+  /** What could not be compared, in sentences. */
+  uncompared: string[];
   summary: {
     changes: number;
     refused: number;
@@ -362,7 +364,7 @@ export function diffModels(base: ContractModel, head: ContractModel): ContractDi
 
   changes.unshift(...contractChange(base, head, changes.length > 0));
 
-  const code = diffCode(base.code, head.code);
+  const code = diffCode(base.code, head.code, base.notice !== undefined);
   changes.push(...code.changes);
   status.code = code.status;
 
@@ -392,6 +394,7 @@ export function diffModels(base: ContractModel, head: ContractModel): ContractDi
     merged: { ...head, code: code.merged, entities, externals: [...externals.values()], relationships: [...head.relationships, ...removedRels] },
     changes,
     status,
+    uncompared: code.uncompared,
     summary: {
       changes: changes.length,
       refused: all.filter((r) => r.severity === 'refused').length,

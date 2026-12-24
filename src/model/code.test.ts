@@ -31,6 +31,10 @@ describe('contractPackage', () => {
     expect(contractPackage({ summary: scoreBoard.build, manifest: scoreBoard.manifest })?.build).toBe(scoreBoard.build);
   });
 
+  it('should not take the state of the network from a file', () => {
+    expect(contractPackage({ ...scoreBoard, runtime: { version: 1, state: { activeVersion: 1 } } })?.runtime).toBeUndefined();
+  });
+
   it('should leave a contract without code alone', () => {
     expect(contractPackage(dpns)).toBeUndefined();
     expect(dataContractOf(dpns)).toBe(dpns);
@@ -58,6 +62,21 @@ describe('parseCode', () => {
   it('should show methods without signatures when only the manifest is known', () => {
     expect(codeMethods(variant({})).every((m) => m.signature === undefined)).toBe(true);
     expect(signatureText(undefined)).toBe('');
+  });
+
+  it('should not take sizes and hashes from another build', () => {
+    const build = structuredClone(scoreBoard.build);
+    build.modules.points.hash = 'other';
+    const mixed = parseCode({ manifest: scoreBoard.manifest, build });
+    expect(mixed.manifestHash).toBeUndefined();
+    expect(mixed.modules.map((m) => m.bytes)).toEqual([undefined, 103390]);
+    expect(code.manifestHash).toBe(scoreBoard.build.manifestHash);
+  });
+
+  it('should keep a bucket of any name', () => {
+    const credits = JSON.parse('{"__proto__":"17"}') as Record<string, unknown>;
+    const c = parseCode({ manifest: scoreBoard.manifest, runtime: { version: 1, credits } });
+    expect(bucketRows(c).map((r) => [r.bucket, r.credits?.split(' ')[0]])).toEqual([['__proto__', '17']]);
   });
 
   it('should not guess between two internal functions of one name', () => {

@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import scoreBoard from '../examples/score-board.json';
 import { parseCode } from '../model/code';
-import { fetchCode } from './code';
+import { modelFromPastedJson } from '../model/introspect';
+import { fetchCode, withDeployedCode } from './code';
+import { contractJsonForSdk } from './local';
 
 const bytes = (base64: string) => Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
 
@@ -64,5 +66,35 @@ describe('fetchCode', () => {
     expect(old.asked).toEqual([]);
     expect(await fetchCode({ version: () => 17 }, 'id')).toBeUndefined();
     expect(await fetchCode(sdk(undefined), 'id')).toBeUndefined();
+  });
+});
+
+describe('withDeployedCode', () => {
+  it('should put the code and its state beside the contract', async () => {
+    const model = modelFromPastedJson(await withDeployedCode(sdk({ activeVersion: 2 }), 'id', scoreBoard.contract));
+    expect(model.entities).toHaveLength(3);
+    expect(model.code?.runtime?.version).toBe(2);
+  });
+
+  it('should still show the contract when a query about its code fails', async () => {
+    const node = sdk({ activeVersion: 2 });
+    node.smartContracts.query = async () => {
+      throw new Error('no answer');
+    };
+    const model = modelFromPastedJson(await withDeployedCode(node, 'id', scoreBoard.contract));
+    expect(model.entities).toHaveLength(3);
+    expect(model.code).toBeUndefined();
+    expect(model.notice).toContain('no answer');
+  });
+});
+
+describe('contractJsonForSdk', () => {
+  const documentSchemas = { a: { properties: { b: { type: 'string', enum: ['$contractId'] } } } };
+
+  it('should name a contract that has no id yet, and leave a registered one as it is', () => {
+    const tokens = { 0: { admin: '$contractId' } };
+    const built = contractJsonForSdk({ contract: { documentSchemas: {}, tokens }, manifest: scoreBoard.manifest });
+    expect(built.tokens).toEqual({ 0: { admin: built.id } });
+    expect(contractJsonForSdk({ id: 'x', documentSchemas }).documentSchemas).toEqual(documentSchemas);
   });
 });

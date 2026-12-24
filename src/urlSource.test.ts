@@ -99,6 +99,9 @@ describe('packages of contracts with code', () => {
   it('should read a linked manifest.json that holds the whole package', async () => {
     const whole = { contract: files['contract.json'], manifest };
     await expect(fetchContractOrPackage('https://x.test/manifest.json', host({ 'manifest.json': whole }))).resolves.toEqual(whole);
+    const linked = await fetchContractOrPackage('https://x.test/contract.json', host({ 'contract.json': files['contract.json'], 'manifest.json': whole }));
+    expect(linked).toMatchObject({ contract: files['contract.json'], manifest });
+    expect(modelFromPastedJson(linked).code).toBeDefined();
   });
 
   it('should put picked files together', () => {

@@ -95,7 +95,8 @@ Where the code comes from:
 **Compare** also covers the code: methods, functions, predicates and modules that were added,
 removed or changed, and the capabilities and policy. A removed or changed method says that the
 contracts and scheduled calls that use it may fail, and any change of a version that is final
-(`update: never`) counts as refused.
+(`update: never`) counts as refused. What only one side knows, such as the arguments of a deployed
+version's methods, is named as not compared.
 
 The integer types these contracts use (`u32`, `i64`, …) came with protocol version 16, which the pinned SDK does not know, so **GroveDB layout**
 and **Cost** say that they are not available for such a type until the SDK is updated.

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { contractFromFiles } from '../urlSource';
 
 interface Props {
@@ -10,8 +10,20 @@ interface Props {
 
 export function PasteContractModal({ onApply, onClose, error }: Props) {
   const [text, setText] = useState('');
+  // Counts the picks of files, and the closing of the dialog: a read that is no longer the latest applies nothing.
+  const pick = useRef(0);
+  useEffect(
+    () => () => {
+      pick.current += 1;
+    },
+    [],
+  );
 
   const openFiles = async (list: FileList) => {
+    const mine = ++pick.current;
+    const apply = (read: () => unknown) => {
+      if (pick.current === mine) onApply(read);
+    };
     try {
       const files = await Promise.all(
         [...list].map(async (f) => ({
@@ -21,9 +33,9 @@ export function PasteContractModal({ onApply, onClose, error }: Props) {
           }),
         })),
       );
-      onApply(() => contractFromFiles(files));
+      apply(() => contractFromFiles(files));
     } catch (err) {
-      onApply(() => {
+      apply(() => {
         throw err;
       });
     }

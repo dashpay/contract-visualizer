@@ -140,13 +140,15 @@ export function ChangesPanel({ diff, baseLabel, headLabel, pr, onlyChanged, onOn
           </div>
           <p className={`cv-changes-verdict ${summary.refused ? 'bad' : 'good'}`}>
             {summary.changes === 0
-              ? 'The two versions are the same.'
+              ? diff.uncompared.length
+                ? 'No difference in what could be compared.'
+                : 'The two versions are the same.'
               : summary.refused
                 ? `As an update of the base, the platform would refuse ${summary.refused === 1 ? 'one change' : `${summary.refused} changes`}. A fresh registration is not bound by these rules.`
-                : 'No change breaks an update rule.'}
+                : `No change${diff.uncompared.length ? ' that could be compared' : ''} breaks an update rule.`}
             {summary.checks > 0 && ` ${summary.checks} to check by hand.`}
           </p>
-          {[diff.base.notice && `Base: ${diff.base.notice}`, diff.head.notice && `Head: ${diff.head.notice}`].filter(Boolean).map((notice) => (
+          {[diff.base.notice && `Base: ${diff.base.notice}`, diff.head.notice && `Head: ${diff.head.notice}`, ...diff.uncompared].filter(Boolean).map((notice) => (
             <p key={notice} className="cv-notice" role="status">
               {notice}
             </p>

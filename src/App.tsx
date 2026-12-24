@@ -409,7 +409,7 @@ export default function App() {
       declared: rels.filter((r) => r.kind === 'declared').length,
       inferred: rels.filter((r) => r.kind === 'inferred').length,
       platform: rels.filter((r) => r.to.startsWith('platform:')).length,
-      modules: model?.code?.modules.length ?? 0,
+      modules: model?.code?.modules.length,
       records: model ? (moderationOverview(model)?.types.filter((t) => t.keepsRecord).length ?? 0) : 0,
     };
   }, [model]);

@@ -47,7 +47,20 @@ describe('diffCode', () => {
 
   it('should compare a deployed version, which has no signatures, with a package', () => {
     const deployed = { contract: scoreBoard.contract, manifest: scoreBoard.manifest };
-    expect(diffContracts(deployed, scoreBoard).changes).toEqual([]);
+    const diff = diffContracts(deployed, scoreBoard);
+    expect(diff.changes).toEqual([]);
+    expect(diff.uncompared).toEqual(['The arguments and results of 7 methods are not compared, as not both sides know them.']);
+    expect(diffContracts(scoreBoard, scoreBoard).uncompared).toEqual([]);
+  });
+
+  it('should not call code removed or added that a side does not know', () => {
+    const lost = diffContracts(scoreBoard, scoreBoard.contract);
+    expect(lost.changes).toEqual([]);
+    expect(lost.uncompared[0]).toContain('The head does not include the code');
+    expect(lost.merged.code).toBeDefined();
+    const unread = diffContracts({ contract: scoreBoard.contract, notice: 'no manifest' }, scoreBoard);
+    expect(unread.changes).toEqual([]);
+    expect(unread.uncompared[0]).toContain('The code of the base could not be read');
   });
 
   it('should say when the base is final', () => {

@@ -9,7 +9,7 @@
 import type { AppConfig } from '../config';
 import { exampleKey, findExample } from '../examples';
 import { fetchContractOrPackage, urlFromSource } from '../urlSource';
-import { fetchCode } from './code';
+import { withDeployedCode } from './code';
 import { modelFromPastedJson } from '../model/introspect';
 import { withRelationships } from '../model/relationships';
 import type { ContractModel } from '../model/types';
@@ -52,8 +52,7 @@ export async function loadContractJson(config: AppConfig): Promise<unknown> {
   if (!json.documentSchemas) json.documentSchemas = contract.schemas;
   if (typeof json.id !== 'string') json.id = String(contract.id);
   if (typeof json.ownerId !== 'string') json.ownerId = String(contract.ownerId);
-  const code = await fetchCode(sdk, config.contractId);
-  return code ? { contract: json, ...code } : json;
+  return withDeployedCode(sdk, config.contractId, json);
 }
 
 export async function loadContractModel(config: AppConfig): Promise<ContractModel> {

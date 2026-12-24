@@ -139,6 +139,12 @@ export interface ContractPackage {
   runtime?: Json;
 }
 
+/**
+ * Where sdk/code.ts puts what a node said. No JSON can hold a symbol, so a file
+ * cannot pass its own claims off as the state of the network.
+ */
+export const RUNTIME = Symbol('runtime');
+
 const isManifest = (v: unknown): v is Json =>
   isObj(v) && Array.isArray(v.modules) && Array.isArray(v.methods) && Array.isArray(v.capabilities);
 
@@ -156,7 +162,7 @@ export function contractPackage(input: unknown): ContractPackage | undefined {
     manifest: input.manifest,
     interface: part(input.interface),
     build: part(input.build) ?? part(input.summary),
-    runtime: part(input.runtime),
+    runtime: part((input as { [RUNTIME]?: unknown })[RUNTIME]),
   };
 }
 
@@ -193,7 +199,8 @@ function runtime(v: Json | undefined): CodeRuntime | undefined {
   const state = isObj(v.state) ? v.state : {};
   const info = isObj(v.info) ? v.info : {};
   const pending = isObj(state.pending) ? state.pending : undefined;
-  const credits: Record<string, bigint> = {};
+  // A bucket can have any name, also one that every object inherits.
+  const credits: Record<string, bigint> = Object.create(null);
   for (const [bucket, amount] of Object.entries(isObj(v.credits) ? v.credits : {})) credits[bucket] = /^\d+$/.test(String(amount)) ? BigInt(String(amount)) : 0n;
   return {
     version: integer(v.version) ?? 0,
@@ -256,17 +263,23 @@ export function parseCode(pkg: ContractPackage): ContractCode {
     else predicates.push({ ...p, actions: [text(x.action)] });
   }
 
-  const sizes = isObj(pkg.build?.modules) ? pkg.build.modules : {};
+  // build.json counts only for the modules it was written for: the files of a link or a pick can be of two builds.
+  const built = isObj(pkg.build?.modules) ? pkg.build.modules : {};
+  const sizeOf = (x: Json): Json | undefined => {
+    const size = built[text(x.name)];
+    return isObj(size) && size.hash === x.codeHash ? size : undefined;
+  };
+  const sameBuild = objects(m.modules).every(sizeOf);
   const policy = isObj(m.policy) ? m.policy : {};
   const keepFor = isObj(policy.receipts) ? integer(policy.receipts.keepFor) : undefined;
   return {
     name: text(pkg.interface?.name) || text(pkg.build?.name) || undefined,
     abiVersion: integer(m.abiVersion),
-    manifestHash: text(pkg.build?.manifestHash) || undefined,
+    manifestHash: (sameBuild && text(pkg.build?.manifestHash)) || undefined,
     protocolVersion: integer(pkg.build?.protocolVersion),
     modules: objects(m.modules).map((x) => {
       const name = text(x.name);
-      const size = isObj(sizes[name]) ? (sizes[name] as Json) : {};
+      const size = sizeOf(x);
       return {
         name,
         hash: text(x.codeHash),
@@ -274,8 +287,8 @@ export function parseCode(pkg: ContractPackage): ContractCode {
         methods: methods.filter((f) => f.module === name),
         functions: strings(x.exports).map((f) => ({ name: f, module: name, signature: signatureOf(f, false) })),
         predicates: predicates.filter((p) => p.module === name),
-        bytes: integer(size.bytes),
-        operators: integer(size.operators),
+        bytes: integer(size?.bytes),
+        operators: integer(size?.operators),
       };
     }),
     capabilities: strings(m.capabilities),

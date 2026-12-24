@@ -116,13 +116,13 @@ export async function fetchContractOrPackage(input: string, fetchImpl: typeof fe
       return undefined;
     });
   const manifest = linked ? file : await beside('manifest.json');
-  const found = contractPackage(manifest) !== undefined;
+  const found = contractPackage(manifest);
   const [contract, iface, build] = found
     ? await Promise.all([linked ? beside('contract.json') : file, beside('interface.json'), beside('build.json')])
     : [file];
   const notice = unread.length ? `Could not read ${unread.join(', ')} beside the linked file, so what it holds is not shown.` : undefined;
   if (!found) return notice ? { contract: file, notice } : file;
-  return { contract, manifest, interface: iface, build, notice };
+  return { contract, manifest: found.manifest, interface: iface ?? found.interface, build: build ?? found.build, notice };
 }
 
 /** The input a set of picked files makes: one JSON file as it is, or the files of a package together. */
